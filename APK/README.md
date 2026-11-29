@@ -15,7 +15,7 @@ work in Android WebView.
 
 The Options screen checks the latest public release at
 `Frytkownica/hitster_expansion`. Each release needs a numeric version tag such
-as `v1.2.0` and an `.apk` asset. Keep `versionName` in `app/build.gradle.kts`
+as `v1.2.2` and an `.apk` asset. Keep `versionName` in `app/build.gradle.kts`
 in step with the tag and increase `versionCode` for every release. Sign every
 release with the same private key; Android will verify it before updating.
 The first sideloaded install may ask the user to allow APK installs from this
