@@ -453,6 +453,8 @@ input {
   object-fit: contain;
   object-position: left bottom;
   filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.45));
+  animation: tutorial-host-bob 3s ease-in-out infinite;
+  animation-play-state: paused;
   pointer-events: none;
 }
 
@@ -502,13 +504,12 @@ input {
   font-weight: 800;
 }
 
-.demo-back { padding: 0; border: 0; object-fit: cover; background: none; }
+.demo-back { padding: 0; border: 3px solid #fff; object-fit: cover; background: none; }
 .demo-back-stack { position: relative; width: clamp(74px, 20vw, 106px); height: clamp(74px, 20vw, 106px); }
 .demo-back-stack .demo-back { position: absolute; top: 0; left: 0; }
 .demo-back-stack .demo-back:nth-child(1) { transform: translate(-8px, 8px) rotate(-9deg); }
 .demo-back-stack .demo-back:nth-child(2) { transform: translate(-4px, 4px) rotate(-4deg); }
 .demo-revealed { background: linear-gradient(145deg, #2f9fb9, #19508b); font-size: clamp(1rem, 4vw, 1.5rem); }
-.demo-moving { animation: tutorial-card-move 2.3s ease-in-out infinite alternate !important; }
 .demo-arrow { font-size: clamp(1.7rem, 8vw, 3rem); color: #ffbde7; }
 .demo-note { font-size: clamp(3rem, 14vw, 5rem); color: #ff8ed2; text-shadow: var(--neon-shadow); }
 .demo-question { font-size: clamp(3rem, 15vw, 6rem); font-weight: 900; color: #ffbde7; }
@@ -537,11 +538,17 @@ input {
   font-weight: 900;
 }
 
-.demo-turn-phone { --phone-width: clamp(3.5rem, 15vw, 5.2rem); align-self: center; animation: none !important; }
-.demo-placement { width: 100%; display: grid; justify-items: center; gap: 1.5rem; }
-.demo-placement-options { width: 100%; display: flex; justify-content: space-around; }
+.demo-turn-phone { --phone-width: clamp(54px, 17vw, 86px); align-self: center; }
+.demo-turn-phone .phone-frame { animation: tutorial-phone-flip 5s ease-in-out infinite; }
+.demo-turn-phone .phone-notch { animation: tutorial-phone-front 5s ease-in-out infinite; }
+.demo-turn-phone .phone-camera { animation: tutorial-phone-back 5s ease-in-out infinite; }
+.demo-turn-phone .note { animation: tutorial-phone-notes 5s ease-in-out infinite; }
+.demo-scan-beam { position: absolute; z-index: 3; left: -90%; top: 35%; width: 90%; height: 3px; background: var(--blue); box-shadow: var(--shadow-blue); animation: tutorial-scan 5s ease-in-out infinite; }
+.demo-placement { position: relative; width: 100%; height: clamp(140px, 40vw, 205px); }
+.demo-placement > .demo-back { position: absolute; top: 0; left: 0; animation: tutorial-back-sweep 3s ease-in-out infinite alternate; }
+.demo-placement-row { position: absolute; bottom: 0; width: 100%; display: flex; align-items: center; justify-content: space-between; }
 .demo-unknown { background: linear-gradient(145deg, #f17, #952dbc); }
-.demo-results { width: 100%; display: flex; justify-content: space-evenly; gap: 1rem; }
+.demo-results { width: 100%; display: flex; align-items: start; justify-content: space-evenly; gap: 0.35rem; }
 .demo-result { display: grid; justify-items: center; gap: 0.4rem; }
 .demo-correct { background: linear-gradient(145deg, #4bdc83, #148649); }
 .demo-wrong { background: linear-gradient(145deg, #ff6376, #a41f3d); }
@@ -556,14 +563,12 @@ input {
 .demo-plus { color: #66ef9b; }
 .demo-minus { color: #ff6376; }
 .demo-shrug { width: 100%; font-size: clamp(1.5rem, 6vw, 2.5rem); }
-.demo-exchange { width: 100%; display: grid; justify-items: center; gap: 1.2rem; }
-.demo-discard-tokens,
-.demo-card-flow { display: flex; align-items: center; justify-content: center; gap: 0.35rem; }
+.demo-exchange { position: relative; width: 100%; height: clamp(170px, 40vw, 230px); }
+.demo-card-drop { position: absolute; top: 0; left: 50%; animation: tutorial-card-drop 3.5s ease-in-out infinite; }
+.demo-discard-tokens { position: absolute; bottom: 0; left: 50%; display: flex; align-items: center; justify-content: center; gap: 0.35rem; animation: tutorial-tokens-away 3.5s ease-in-out infinite; }
 .demo-discard-tokens .demo-token { width: clamp(38px, 10vw, 54px); }
-.demo-discard-tokens .demo-discard { font-size: 2.2rem; }
-.demo-card-flow .demo-card { width: clamp(48px, 13vw, 68px); }
-.demo-portfolio { display: grid; justify-items: center; gap: 0.2rem; }
-.demo-portfolio small { font-size: 0.65rem; font-weight: 800; }
+.demo-win-count { width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.8rem; }
+.demo-win-count strong { font-size: clamp(1.8rem, 7vw, 2.7rem); white-space: nowrap; }
 .demo-winner { font-size: 5rem; color: #ffd66d; text-shadow: 0 0 20px #f7bc42; }
 .demo-good-luck { color: #fff; font-size: clamp(1.6rem, 7vw, 3rem); font-weight: 900; text-shadow: var(--neon-shadow); }
 
@@ -574,7 +579,11 @@ input {
   object-fit: contain;
   object-position: center bottom;
   transform: translateX(-50%);
+  animation: tutorial-host-bob-center 3s ease-in-out infinite;
+  animation-play-state: paused;
 }
+
+.tutorial-stage.is-speaking .tutorial-host { animation-play-state: running; }
 
 .tutorial-stage[data-step="13"] .tutorial-scene {
   top: 0;
@@ -610,12 +619,62 @@ input {
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-@keyframes tutorial-card-move {
-  to { transform: translateX(18px) rotate(7deg); }
+@keyframes tutorial-host-bob {
+  50% { transform: translateY(7px); }
+}
+
+@keyframes tutorial-host-bob-center {
+  0%, 100% { transform: translateX(-50%) translateY(0); }
+  50% { transform: translateX(-50%) translateY(7px); }
+}
+
+@keyframes tutorial-phone-flip {
+  0%, 44% { transform: translateX(0) rotateY(0); }
+  65%, 82% { transform: translateX(14px) rotateY(180deg); }
+  100% { transform: translateX(0) rotateY(0); }
+}
+
+@keyframes tutorial-phone-front {
+  0%, 44% { opacity: 1; }
+  65%, 82% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+@keyframes tutorial-phone-back {
+  0%, 44% { opacity: 0; }
+  65%, 82% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes tutorial-phone-notes {
+  0%, 65%, 100% { opacity: 0; transform: translateY(0); }
+  74%, 85% { opacity: 1; transform: translateY(-10px); }
+}
+
+@keyframes tutorial-scan {
+  0%, 12%, 46%, 100% { opacity: 0; transform: translateY(-25px); }
+  18% { opacity: 1; transform: translateY(-25px); }
+  38% { opacity: 1; transform: translateY(50px); }
+}
+
+@keyframes tutorial-back-sweep {
+  to { left: calc(100% - clamp(54px, 17vw, 86px)); }
+}
+
+@keyframes tutorial-card-drop {
+  0%, 15% { opacity: 0; transform: translate(-50%, -25px) scale(0.65); }
+  65%, 88% { opacity: 1; transform: translate(-50%, 75px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, 75px) scale(1); }
+}
+
+@keyframes tutorial-tokens-away {
+  0%, 25% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  70%, 100% { opacity: 0; transform: translate(-50%, -70px) scale(0.5); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tutorial-scene > * { animation: none !important; }
+  .tutorial-host,
+  .tutorial-scene * { animation: none !important; }
 }
 
 .set-swatches {

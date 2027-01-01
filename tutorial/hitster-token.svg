@@ -8,5 +8,5 @@
   <circle cx="100" cy="100" r="94" fill="#5a1019"/>
   <circle cx="100" cy="100" r="88" fill="url(#coin)" stroke="#a7232c" stroke-width="5"/>
   <circle cx="100" cy="100" r="78" fill="none" stroke="#5d131b" stroke-width="3"/>
-  <path d="M65 48v104 M65 99h37c17 0 27 9 27 26v27 M135 48v104" fill="none" stroke="#b8bbb7" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M65 48v104 M65 99h37c17 0 27 9 27 26v27 M135 48v104" fill="none" stroke="#151515" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

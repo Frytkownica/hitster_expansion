@@ -94,21 +94,21 @@ let tutorialIndex = 0;
 
 const demoBack = '<img class="demo-card demo-back" src="tutorial/card-back.png" alt="">';
 const demoToken = '<img class="demo-token" src="tutorial/hitster-token.svg" alt="">';
-const demoPhone = '<div class="turn-phone turn-phone-active demo-turn-phone"><div class="phone-glow"></div><div class="phone-frame"><span class="phone-notch"></span><span class="phone-side side-left side-left-up"></span><span class="phone-side side-left side-left-down"></span><span class="phone-side side-right side-right-main"></span><span class="phone-camera"></span></div><span class="note note-main">♪</span><span class="note note-small">♫</span><span class="note note-tiny">♪</span></div>';
+const demoPhone = '<div class="turn-phone demo-turn-phone"><div class="phone-glow"></div><div class="phone-frame"><span class="phone-notch"></span><span class="phone-side side-left side-left-up"></span><span class="phone-side side-left side-left-down"></span><span class="phone-side side-right side-right-main"></span><span class="phone-camera"></span></div><span class="demo-scan-beam"></span><span class="note note-main">♪</span><span class="note note-small">♫</span><span class="note note-tiny">♪</span></div>';
 
 const tutorialSteps = [
   { text: "Witajcie w Hitsterze! Przed wami talia wybranych piosenek i jedno pytanie: kiedy to leciało? Bez zerkania w datę, spryciarze.", scene: `<div class="demo-back-stack">${demoBack}${demoBack}${demoBack}</div><div class="demo-note">♫</div><div class="demo-question">?</div>` },
   { text: "Ułóżcie karty w stos. Każdy dostaje jedną kartę odkrytą — jej data to początek waszej muzycznej osi czasu.", scene: `<div class="demo-back-stack">${demoBack}${demoBack}${demoBack}</div><div class="demo-arrow">➜</div><div class="demo-card demo-revealed">1985</div>` },
   { text: "Do tego każdy bierze jeden żeton Hitster z puli.", scene: `<div class="demo-token-stack">${demoToken}${demoToken}${demoToken}</div><div class="demo-arrow">➜</div>${demoToken}` },
-  { text: "Gracz bierze wierzchnią kartę ze stosu i ją skanuje. Potem odwraca telefon ekranem do dołu i zaczyna grać fragment piosenki. Słuchając, kładzie zakrytą kartę tam, gdzie jego zdaniem pasuje wśród już odkrytych kart.", scene: `${demoBack}${demoPhone}${demoBack}` },
-  { text: "Na początku wybór jest prosty: przed pierwszą kartą albo po niej. Później robi się ciekawiej!", scene: '<div class="demo-placement"><div class="demo-placement-options"><div class="demo-card demo-unknown demo-moving">?</div><div class="demo-card demo-unknown demo-moving">?</div></div><div class="demo-card demo-revealed">1985</div></div>' },
-  { text: "Po odsłuchaniu odkrywacie kartę i sprawdzacie datę. Trafiła na właściwe miejsce? Zostaje. Nie trafiła? Ląduje na stosie kart odrzuconych.", scene: '<div class="demo-results"><div class="demo-result"><div class="demo-card demo-correct">1978</div><div class="demo-check">✓</div></div><div class="demo-result"><div class="demo-card demo-wrong">1978</div><div class="demo-discard">✕</div></div></div>' },
+  { text: "Gracz bierze wierzchnią kartę ze stosu i ją skanuje. Potem odwraca telefon ekranem do dołu i zaczyna grać fragment piosenki. Słuchając, kładzie zakrytą kartę tam, gdzie jego zdaniem pasuje wśród już odkrytych kart.", scene: `<div class="demo-back-stack">${demoBack}${demoBack}${demoBack}</div>${demoPhone}${demoBack}` },
+  { text: "Na początku wybór jest prosty: przed pierwszą kartą albo po niej. Później robi się ciekawiej!", scene: `<div class="demo-placement">${demoBack}<div class="demo-placement-row"><div class="demo-card demo-unknown">?</div><div class="demo-card demo-revealed">1985</div><div class="demo-card demo-unknown">?</div></div></div>` },
+  { text: "Po odsłuchaniu odkrywacie kartę i sprawdzacie datę. Trafiła na właściwe miejsce? Zostaje. Nie trafiła? Ląduje na stosie kart odrzuconych.", scene: '<div class="demo-results"><div class="demo-result"><div class="demo-card demo-correct">1978</div><div class="demo-check">✓</div></div><div class="demo-card demo-revealed">1985</div><div class="demo-result"><div class="demo-card demo-wrong">1978</div><div class="demo-discard">✕</div></div></div>' },
   { text: "W czasie słuchania każdy może krzyknąć „Hitster!” i podać tytuł piosenki lub wykonawcę.", scene: '<div class="demo-note">♫</div><div class="demo-shout">HITSTER!</div>' },
   { text: "Ktoś uważa, że to błędna odpowiedź? Też krzyczy „Hitster” i poprawia poprzednika.", scene: '<div class="demo-shout">HITSTER!</div><div class="demo-shout demo-correction">HITSTER!</div>' },
   { text: "Za trafną odpowiedź bierzesz żeton z puli; za błędną oddajesz jeden.", scene: `<div class="demo-plus">+1</div>${demoToken}<div class="demo-minus">−1</div>` },
   { text: "Nie masz żetonu? Za pomyłkę nic się nie dzieje — poza krótką chwilą muzycznego wstydu.", scene: '<div class="demo-empty-token">0</div><div class="demo-shrug">¯\\_(ツ)_/¯</div>' },
-  { text: "Gdy uzbierasz cztery żetony, oddajesz trzy i bierzesz jedną odrzuconą kartę, jeśli jakaś jest. Jeśli nie, bierzesz kartę z wierzchu talii i odkrywasz ją. Bierzesz kartę i prawidłowo dokładasz do swojej osi czasu.", scene: `<div class="demo-exchange"><div class="demo-discard-tokens">${demoToken}${demoToken}${demoToken}<span class="demo-arrow">➜</span><span class="demo-discard">✕</span></div><div class="demo-card-flow">${demoBack}<span class="demo-arrow">➜</span><div class="demo-portfolio"><div class="demo-card demo-revealed">1992</div><small>OŚ CZASU</small></div></div></div>` },
-  { text: "Kto pierwszy dołoży dziesiątą kartę, wygrywa!", scene: '<div class="demo-card demo-revealed">10</div><div class="demo-winner">★</div>' },
+  { text: "Gdy uzbierasz cztery żetony, oddajesz trzy i bierzesz jedną odrzuconą kartę, jeśli jakaś jest. Jeśli nie, bierzesz kartę z wierzchu talii i odkrywasz ją. Bierzesz kartę i prawidłowo dokładasz do swojej osi czasu.", scene: `<div class="demo-exchange"><div class="demo-card demo-revealed demo-card-drop">1992</div><div class="demo-discard-tokens">${demoToken}${demoToken}${demoToken}</div></div>` },
+  { text: "Kto pierwszy dołoży dziesiątą kartę, wygrywa!", scene: '<div class="demo-win-count"><strong>10 ×</strong><div class="demo-card demo-revealed">1985</div></div><div class="demo-winner">★</div>' },
   { text: "A teraz telefon w dół, uszy w górę — gramy!", scene: '<div class="demo-good-luck">POWODZENIA!</div>' }
 ];
 
@@ -180,6 +180,9 @@ tutorialBackButton.addEventListener("click", () => {
   else playTutorialStep(tutorialIndex - 1);
 });
 tutorialForwardButton.addEventListener("click", () => playTutorialStep(tutorialIndex + 1));
+tutorialAudio.addEventListener("play", () => tutorialStage.classList.toggle("is-speaking", true));
+tutorialAudio.addEventListener("pause", () => tutorialStage.classList.toggle("is-speaking", false));
+tutorialAudio.addEventListener("ended", () => tutorialStage.classList.toggle("is-speaking", false));
 tutorialAudio.addEventListener("error", () => {
   tutorialAudio.controls = true;
 });
