@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700;800&family=Orbitron:wght@500;700&display=swap" rel="stylesheet">
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E">
-    <link rel="stylesheet" href="styles.css?v=c08d51e">
+    <link rel="stylesheet" href="styles.css?v=theme-fixed">
     <script>
       window.__spotifyIframeApi = null;
       window.onSpotifyIframeApiReady = (IFrameAPI) => {
@@ -16,8 +16,12 @@
       };
     </script>
     <script src="https://unpkg.com/jsqr@1.4.0/dist/jsQR.js" defer></script>
-    <script src="vendor/textFit.min.js" defer></script>
-    <script src="app.js" defer></script>
+    <script type="module">
+      import * as pretext from "./vendor/pretext/layout.js";
+      window.HitsterPretext = pretext;
+      window.dispatchEvent(new Event("pretext-ready"));
+    </script>
+    <script src="app.js?v=collab-mode" defer></script>
     <script src="https://open.spotify.com/embed/iframe-api/v1" async></script>
   </head>
   <body>
@@ -82,7 +86,11 @@
             <p>Kolory kart: <span id="selected-sets" class="set-swatches"></span></p>
           </div>
           <div class="pack-actions">
-            <button id="open-tutorial-button" class="tutorial-open-button" type="button">JAK GRAĆ?</button>
+            <label class="mode-slider" data-mode="classic">
+              <input id="game-mode" type="range" min="0" max="1" step="1" value="0" aria-label="Game mode" aria-valuetext="Classic">
+              <span class="mode-caption" aria-hidden="true">Classic</span>
+            </label>
+            <button id="open-tutorial-button" class="tutorial-open-button" type="button">Jak grać?</button>
             <button id="start-scan-button" class="cta-button" type="button">
               <span id="start-scan-label" class="cta-label">SKANUJ KARTĘ</span>
             </button>

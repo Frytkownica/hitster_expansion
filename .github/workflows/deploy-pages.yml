@@ -44,7 +44,7 @@ jobs:
           cp styles.css _site/
           cp app.js _site/
           cp config.js _site/
-          cp vendor/textFit.min.js _site/vendor/
+          cp -R vendor/pretext _site/vendor/
           cp songs/*.json _site/songs/
           cp tutorial/*.mp3 tutorial/*.png tutorial/*.svg _site/tutorial/
 

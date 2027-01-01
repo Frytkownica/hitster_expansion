@@ -17,6 +17,60 @@ const screens = {
 };
 
 const brandHitster = document.getElementById("brand-hitster");
+const gameMode = document.getElementById("game-mode");
+// Register the theme values once so CSS can interpolate gradient stops and colors.
+if (window.CSS?.registerProperty) {
+  const theme = getComputedStyle(document.documentElement);
+  for (const name of theme.transitionProperty.split(/,\s*/)) {
+    if (!name.startsWith("--")) continue;
+    const initialValue = theme.getPropertyValue(name).trim();
+    if (!initialValue) continue;
+    const syntax = name === "--accent-rgb" ? "<number>#" : initialValue.endsWith("%") ? "<percentage>" : "<color>";
+    CSS.registerProperty({ name, syntax, inherits: true, initialValue });
+  }
+}
+
+function setGameMode(bingo) {
+  const slider = gameMode.closest(".mode-slider");
+  gameMode.value = bingo ? "1" : "0";
+  slider.dataset.mode = bingo ? "bingo" : "classic";
+  document.documentElement.dataset.gameMode = slider.dataset.mode;
+  slider.querySelector(".mode-caption").textContent = bingo ? "Bingo!" : "Classic";
+  gameMode.setAttribute("aria-valuetext", bingo ? "Bingo!" : "Classic");
+}
+
+let modeSwipe = null;
+gameMode.addEventListener("input", () => setGameMode(gameMode.value === "1"));
+gameMode.addEventListener("pointerdown", event => {
+  if (!event.isPrimary || event.button !== 0) return;
+  event.preventDefault();
+  const slider = gameMode.closest(".mode-slider");
+  modeSwipe = { id: event.pointerId, x: event.clientX, start: Number(gameMode.value), width: slider.clientWidth };
+  slider.style.setProperty("--sweep-progress", modeSwipe.start);
+  slider.classList.add("is-dragging");
+  gameMode.focus({ preventScroll: true });
+  gameMode.setPointerCapture(event.pointerId);
+});
+gameMode.addEventListener("pointermove", event => {
+  if (!modeSwipe || event.pointerId !== modeSwipe.id || !modeSwipe.width) return;
+  const slider = gameMode.closest(".mode-slider");
+  const delta = (event.clientX - modeSwipe.x) / modeSwipe.width;
+  const progress = Math.max(0, Math.min(1, modeSwipe.start + delta));
+  const crossed = modeSwipe.start ? delta <= -0.3 : delta >= 0.3;
+  slider.style.setProperty("--sweep-progress", progress);
+  setGameMode(crossed ? !modeSwipe.start : !!modeSwipe.start);
+});
+function finishModeSwipe(event, cancelled = false) {
+  if (!modeSwipe || event.pointerId !== modeSwipe.id) return;
+  const slider = gameMode.closest(".mode-slider");
+  if (cancelled) setGameMode(!!modeSwipe.start);
+  modeSwipe = null;
+  slider.classList.remove("is-dragging");
+  slider.style.removeProperty("--sweep-progress");
+}
+gameMode.addEventListener("pointerup", event => finishModeSwipe(event));
+gameMode.addEventListener("pointercancel", event => finishModeSwipe(event, true));
+gameMode.addEventListener("lostpointercapture", event => finishModeSwipe(event, true));
 const playNowButton = document.getElementById("play-now-button");
 const playNowLabel = document.getElementById("play-now-label");
 const optionsButton = document.getElementById("options-button");
@@ -112,9 +166,6 @@ const tutorialSteps = [
   { text: "A teraz telefon w dół, uszy w górę — gramy!", scene: '<div class="demo-good-luck">POWODZENIA!</div>' }
 ];
 
-// window.addEventListener("resize", () => {
-//   scheduleTextFit();
-// });
 
 function setSpotifyIframeApi(IFrameAPI) {
   spotifyIframeApi = IFrameAPI;
@@ -419,7 +470,7 @@ async function onScanSuccess(decodedText) {
 
   try {
     const song = await fetchSong(qrCodeId);
-    activeSong = song;
+    activeSong = { ...song, collab: gameMode.value === "1" ? song.collab : false };
     if (song.spotify_id) {
       const spotifyUri = `spotify:track:${song.spotify_id}`;
       preloadSpotifyPreview(spotifyUri);
@@ -619,6 +670,7 @@ function renderResolve() {
   resolveArtist.textContent = activeSong.artist || "";
   resolveYear.textContent = activeSong.year || "";
   resolveTitle.textContent = activeSong.title || "";
+  scheduleTextFit();
   resolvePreviewBar.classList.add("hidden");
 
   if (isCollaboration(activeSong.collab)) {
@@ -636,8 +688,6 @@ function renderResolve() {
   } else {
     stopSpotifyPreview();
   }
-
-  // scheduleTextFit();
 }
 
 function resetResolveView() {
@@ -688,8 +738,7 @@ function showScreen(name) {
   Object.entries(screens).forEach(([key, element]) => {
     element.classList.toggle("hidden", key !== name);
   });
-
-  // scheduleTextFit();
+  scheduleTextFit();
 }
 
 function isCollaboration(value) {
@@ -894,71 +943,74 @@ function pause(ms) {
   });
 }
 
-// function scheduleTextFit() {
-//   if (fitRaf) {
-//     window.cancelAnimationFrame(fitRaf);
-//   }
+let pretext;
+const preparedText = new Map();
 
-//   fitRaf = window.requestAnimationFrame(() => {
-//     fitRaf = 0;
-//     applyTextFit();
-//   });
-// }
-
-//### function applyTextFit() {
-//   if (typeof window.textFit !== "function") {
-//     return;
-//   }
-
-//   fitSingleLine(brandHitster, { minFontSize: 24, maxFontSize: 180 });
-//   fitSingleLine(playNowLabel, { minFontSize: 18, maxFontSize: 72 });
-//   fitSingleLine(nextCardLabel, { minFontSize: 16, maxFontSize: 64 });
-
-//   if (!screens.resolve.classList.contains("hidden")) {
-//     fitTwoLines(resolveArtist, { minFontSize: 10, maxFontSize: 84 });
-//     fitTwoLines(resolveTitle, { minFontSize: 10, maxFontSize: 84 });
-//     fitSingleLine(resolveYear, { minFontSize: 28, maxFontSize: 160 });
-//   }
-// }
-
-function fitSingleLine(element, options = {}) {
-  if (!element || !isVisibleForFit(element)) {
-    return;
+function fitText(element, width, maxLines = 1, height = Infinity, grow = false) {
+  if (!pretext || !element || width <= 0 || !element.clientWidth) return 0;
+  element.style.fontSize = "";
+  const style = getComputedStyle(element);
+  const base = parseFloat(style.fontSize);
+  const text = style.textTransform === "uppercase" ? element.textContent.toUpperCase() : element.textContent;
+  if (!text || !base) return base;
+  const spacing = (parseFloat(style.letterSpacing) || 0) / base;
+  const font = `${style.fontStyle} ${style.fontWeight} 100px ${style.fontFamily}`;
+  const key = JSON.stringify([text, font, spacing]);
+  if (!preparedText.has(key)) {
+    if (preparedText.size >= 300) preparedText.clear();
+    preparedText.set(key, pretext.prepare(text, font, { letterSpacing: spacing * 100 }));
   }
+  const prepared = preparedText.get(key);
+  let low = 0, high = grow ? width / Math.max(1, pretext.measureNaturalWidth(prepared)) * 100 : base;
+  for (let i = 0; i < 20; i++) {
+    const size = (low + high) / 2;
+    const result = pretext.layout(prepared, width * 100 / size, 100);
+    if (result.lineCount <= maxLines && result.height * size / 100 <= height) low = size;
+    else high = size;
+  }
+  element.style.fontSize = `${low}px`;
+  return low;
+}
 
-  window.textFit(element, {
-    widthOnly: true,
-    multiLine: false,
-    detectMultiLine: false,
-    reProcess: true,
-    ...options
+function scheduleTextFit() {
+  window.cancelAnimationFrame(fitRaf);
+  fitRaf = window.requestAnimationFrame(() => {
+    const brand = document.querySelector(".brand-hitster");
+    const subtitle = document.querySelector(".brand-subtitle");
+    if (brand?.clientWidth) {
+      let size = fitText(brand, brand.clientWidth - 1, 1, Infinity, true);
+      if (size) {
+        const range = document.createRange();
+        range.selectNodeContents(brand);
+        const renderedWidth = range.getBoundingClientRect().width;
+        if (renderedWidth > brand.clientWidth - 1) {
+          size *= (brand.clientWidth - 1) / renderedWidth;
+          brand.style.fontSize = `${size}px`;
+        }
+      }
+      if (subtitle && size) subtitle.style.fontSize = `${size / 3}px`;
+    }
+    document.querySelectorAll(".cta-button").forEach(button => {
+      const label = button.querySelector(".cta-label");
+      if (!label || !button.clientWidth) return;
+      const style = getComputedStyle(button);
+      fitText(label, button.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 1);
+    });
+    [resolveArtist, resolveTitle].forEach(element => fitText(element, element.clientWidth - 1, 2, element.clientHeight));
   });
 }
 
-function fitTwoLines(element, options = {}) {
-  if (!element || !isVisibleForFit(element)) {
-    return;
-  }
-
-  window.textFit(element, {
-    widthOnly: false,
-    multiLine: true,
-    detectMultiLine: true,
-    reProcess: true,
-    ...options
-  });
+window.addEventListener("pretext-ready", () => {
+  pretext = window.HitsterPretext;
+  scheduleTextFit();
+});
+if (window.HitsterPretext) {
+  pretext = window.HitsterPretext;
+  scheduleTextFit();
 }
-
-function isVisibleForFit(element) {
-  const rect = element.getBoundingClientRect();
-  return rect.width > 0 && rect.height > 0;
-}
-
-// scheduleTextFit();
-
-// if (document.fonts?.ready) {
-//   document.fonts.ready.then(scheduleTextFit);
-// }
+window.addEventListener("resize", scheduleTextFit);
+document.fonts?.ready.then(scheduleTextFit);
+document.fonts?.addEventListener("loadingdone", scheduleTextFit);
 
 function createSpotifyController(uri) {
   if (!spotifyIframeApi || spotifyController) {
