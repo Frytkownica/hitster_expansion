@@ -83,9 +83,38 @@
             <p>Lata kart: <strong id="selected-years">-</strong></p>
             <p>Kolory kart: <span id="selected-sets" class="set-swatches"></span></p>
           </div>
-          <button id="start-scan-button" class="cta-button" type="button">
-            <span id="start-scan-label" class="cta-label">SKANUJ KARTĘ</span>
-          </button>
+          <div class="pack-actions">
+            <button id="open-tutorial-button" class="tutorial-open-button" type="button">JAK GRAĆ?</button>
+            <button id="start-scan-button" class="cta-button" type="button">
+              <span id="start-scan-label" class="cta-label">SKANUJ KARTĘ</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section id="screen-tutorial" class="screen hidden">
+        <div class="ambient"></div>
+        <div class="screen-inner tutorial-layout">
+          <div class="tutorial-header">
+            <button id="tutorial-back-button" class="top-action" type="button">Powrót</button>
+            <span id="tutorial-progress" aria-live="polite"></span>
+            <button id="tutorial-replay-button" class="top-action" type="button">Odtwórz</button>
+          </div>
+          <div id="tutorial-stage" class="tutorial-stage">
+            <div id="tutorial-scene" class="tutorial-scene" aria-hidden="true"></div>
+            <img class="tutorial-host" src="tutorial/roza.png" alt="Róża, prowadząca samouczek">
+          </div>
+          <div id="tutorial-bubble" class="tutorial-bubble" aria-live="polite">
+            <strong>Róża</strong>
+            <p id="tutorial-text"></p>
+          </div>
+          <div class="tutorial-footer">
+            <button id="tutorial-next-button" class="tutorial-skip-button" type="button">Pomiń ›</button>
+            <button id="tutorial-scan-button" class="cta-button hidden" type="button">
+              <span class="cta-label">SKANUJ KARTĘ</span>
+            </button>
+          </div>
+          <audio id="tutorial-audio" preload="auto"></audio>
         </div>
       </section>
 
