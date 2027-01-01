@@ -540,7 +540,7 @@ input {
   font-weight: 900;
 }
 
-.demo-turn-phone { --phone-width: clamp(40.5px, 12.75vw, 64.5px); z-index: 1; align-self: center; }
+.turn-phone.demo-turn-phone { --phone-width: clamp(40.5px, 12.75vw, 64.5px); z-index: 1; align-self: center; }
 .demo-turn-phone .phone-frame { animation: tutorial-phone-flip 5s ease-in-out infinite; }
 .demo-turn-phone .phone-notch { animation: tutorial-phone-front 5s ease-in-out infinite; }
 .demo-turn-phone .phone-camera { animation: tutorial-phone-back 5s ease-in-out infinite; }
