@@ -112,9 +112,9 @@ const tutorialSteps = [
   { text: "A teraz telefon w dół, uszy w górę — gramy!", scene: '<div class="demo-good-luck">POWODZENIA!</div>' }
 ];
 
-window.addEventListener("resize", () => {
-  scheduleTextFit();
-});
+// window.addEventListener("resize", () => {
+//   scheduleTextFit();
+// });
 
 function setSpotifyIframeApi(IFrameAPI) {
   spotifyIframeApi = IFrameAPI;
@@ -637,7 +637,7 @@ function renderResolve() {
     stopSpotifyPreview();
   }
 
-  scheduleTextFit();
+  // scheduleTextFit();
 }
 
 function resetResolveView() {
@@ -689,7 +689,7 @@ function showScreen(name) {
     element.classList.toggle("hidden", key !== name);
   });
 
-  scheduleTextFit();
+  // scheduleTextFit();
 }
 
 function isCollaboration(value) {
@@ -894,32 +894,32 @@ function pause(ms) {
   });
 }
 
-function scheduleTextFit() {
-  if (fitRaf) {
-    window.cancelAnimationFrame(fitRaf);
-  }
+// function scheduleTextFit() {
+//   if (fitRaf) {
+//     window.cancelAnimationFrame(fitRaf);
+//   }
 
-  fitRaf = window.requestAnimationFrame(() => {
-    fitRaf = 0;
-    applyTextFit();
-  });
-}
+//   fitRaf = window.requestAnimationFrame(() => {
+//     fitRaf = 0;
+//     applyTextFit();
+//   });
+// }
 
-function applyTextFit() {
-  if (typeof window.textFit !== "function") {
-    return;
-  }
+//### function applyTextFit() {
+//   if (typeof window.textFit !== "function") {
+//     return;
+//   }
 
-  fitSingleLine(brandHitster, { minFontSize: 24, maxFontSize: 180 });
-  fitSingleLine(playNowLabel, { minFontSize: 18, maxFontSize: 72 });
-  fitSingleLine(nextCardLabel, { minFontSize: 16, maxFontSize: 64 });
+//   fitSingleLine(brandHitster, { minFontSize: 24, maxFontSize: 180 });
+//   fitSingleLine(playNowLabel, { minFontSize: 18, maxFontSize: 72 });
+//   fitSingleLine(nextCardLabel, { minFontSize: 16, maxFontSize: 64 });
 
-  if (!screens.resolve.classList.contains("hidden")) {
-    fitTwoLines(resolveArtist, { minFontSize: 10, maxFontSize: 84 });
-    fitTwoLines(resolveTitle, { minFontSize: 10, maxFontSize: 84 });
-    fitSingleLine(resolveYear, { minFontSize: 28, maxFontSize: 160 });
-  }
-}
+//   if (!screens.resolve.classList.contains("hidden")) {
+//     fitTwoLines(resolveArtist, { minFontSize: 10, maxFontSize: 84 });
+//     fitTwoLines(resolveTitle, { minFontSize: 10, maxFontSize: 84 });
+//     fitSingleLine(resolveYear, { minFontSize: 28, maxFontSize: 160 });
+//   }
+// }
 
 function fitSingleLine(element, options = {}) {
   if (!element || !isVisibleForFit(element)) {
@@ -954,11 +954,11 @@ function isVisibleForFit(element) {
   return rect.width > 0 && rect.height > 0;
 }
 
-scheduleTextFit();
+// scheduleTextFit();
 
-if (document.fonts?.ready) {
-  document.fonts.ready.then(scheduleTextFit);
-}
+// if (document.fonts?.ready) {
+//   document.fonts.ready.then(scheduleTextFit);
+// }
 
 function createSpotifyController(uri) {
   if (!spotifyIframeApi || spotifyController) {

@@ -134,15 +134,15 @@ input {
 }
 
 .brand-hitster {
-  width: calc(100% - 28px);
-  height: var(--brand-fit-height);
+  /* width: calc(100% - 28px); */
+  height: clamp(6rem, 12svh, 5.2rem);
   margin: 0 auto;
   overflow: visible;
   text-align: center;
   letter-spacing: 0.05em;
   font-family: "Orbitron", sans-serif;
   font-weight: var(--thin_font);
-  font-size: 1rem;
+  font-size: 6rem;
   line-height: 0.95;
   white-space: nowrap;
   color: var(--panel-white-soft);
@@ -419,10 +419,7 @@ input {
   gap: 0.5rem;
 }
 
-.tutorial-header .top-action {
-  margin: 0;
-  font-size: 0.85rem;
-}
+
 
 .tutorial-header .top-action:disabled {
   opacity: 0.45;
@@ -568,7 +565,7 @@ input {
 .demo-good-luck { color: #fff; font-size: clamp(1.6rem, 7vw, 3rem); font-weight: 900; text-shadow: var(--neon-shadow); }
 
 .tutorial-stage[data-step="13"] .tutorial-host {
-  bottom: -15px;
+  bottom: -20px;
   left: 50%;
   width: calc(150% + 72px);
   height: 75%;
@@ -628,7 +625,7 @@ input {
 
 @keyframes tutorial-host-bob-center {
   0%, 100% { transform: translateX(-50%) translateY(0); }
-  50% { transform: translateX(-50%) translateY(7px); }
+  50% { transform: translateX(-50%) translateY(10px); }
 }
 
 @keyframes tutorial-phone-flip {
@@ -719,14 +716,16 @@ input {
 
 .top-action {
   align-self: flex-start;
-  border: 0;
   background: transparent;
   color: var(--muted);
-  padding: 4px 0;
-  font-size: 1rem;
+  font-size: 0.85rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   cursor: pointer;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--shadow-white-soft);
+  border-radius: 12px;
 }
 
 .scanner-stage {
@@ -1247,9 +1246,7 @@ input {
     padding-top: 10px;
   }
 
-  .brand-hitster {
-    height: clamp(3.5rem, 12svh, 5.2rem);
-  }
+
 
   .brand-subtitle {
     margin-top: 4px;
@@ -1324,13 +1321,7 @@ input {
   }
 }
 
-.top-action {
-  min-height: 44px;
-  margin: 32px 0 8px;
-  padding: 8px 12px;
-  border: 1px solid var(--shadow-white-soft);
-  border-radius: 12px;
-}
+
 
 @media (max-height: 950px) {
   #screen-options .screen-inner,
