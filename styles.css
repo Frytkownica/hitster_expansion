@@ -481,7 +481,7 @@ input {
   text-align: center;
 }
 
-.tutorial-stage[data-step="5"] .tutorial-scene { right: 11%; }
+.tutorial-stage:is([data-step="4"], [data-step="5"]) .tutorial-scene { right: 11%; }
 
 .tutorial-scene > * {
   animation: tutorial-appear 0.65s ease-out both;
@@ -540,12 +540,12 @@ input {
   font-weight: 900;
 }
 
-.demo-turn-phone { --phone-width: clamp(54px, 17vw, 86px); align-self: center; }
+.demo-turn-phone { --phone-width: clamp(40.5px, 12.75vw, 64.5px); z-index: 1; align-self: center; }
 .demo-turn-phone .phone-frame { animation: tutorial-phone-flip 5s ease-in-out infinite; }
 .demo-turn-phone .phone-notch { animation: tutorial-phone-front 5s ease-in-out infinite; }
 .demo-turn-phone .phone-camera { animation: tutorial-phone-back 5s ease-in-out infinite; }
 .demo-turn-phone .note { animation: tutorial-phone-notes 5s ease-in-out infinite; }
-.demo-scan-beam { position: absolute; z-index: 3; left: 110%; top: 35%; width: 90%; height: 3px; background: var(--blue); box-shadow: var(--shadow-blue); animation: tutorial-scan 5s ease-in-out infinite; }
+.demo-scan-beam { position: absolute; z-index: 3; left: calc(100% + clamp(6px, 2vw, 14px)); top: 35%; width: clamp(54px, 17vw, 86px); height: 3px; background: var(--blue); box-shadow: var(--shadow-blue); animation: tutorial-scan 5s ease-in-out infinite; }
 .demo-placement { position: relative; width: 100%; height: clamp(140px, 40vw, 205px); }
 .demo-placement > .demo-back { position: absolute; top: 0; left: 0; animation: tutorial-back-sweep 3s ease-in-out infinite alternate; }
 .demo-placement-row { position: absolute; bottom: 0; width: 100%; display: flex; align-items: center; justify-content: space-between; }
