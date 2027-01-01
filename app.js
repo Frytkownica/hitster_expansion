@@ -10,6 +10,7 @@ const screens = {
   home: document.getElementById("screen-home"),
   options: document.getElementById("screen-options"),
   packInfo: document.getElementById("screen-pack-info"),
+  tutorial: document.getElementById("screen-tutorial"),
   scanner: document.getElementById("screen-scanner"),
   turn: document.getElementById("screen-turn"),
   resolve: document.getElementById("screen-resolve")
@@ -23,8 +24,19 @@ const optionsCloseButton = document.getElementById("options-close-button");
 const saveOptionsButton = document.getElementById("save-options-button");
 const packsList = document.getElementById("packs-list");
 const packInfoBackButton = document.getElementById("pack-info-back-button");
+const openTutorialButton = document.getElementById("open-tutorial-button");
 const startScanButton = document.getElementById("start-scan-button");
 const startScanLabel = document.getElementById("start-scan-label");
+const tutorialBackButton = document.getElementById("tutorial-back-button");
+const tutorialReplayButton = document.getElementById("tutorial-replay-button");
+const tutorialProgress = document.getElementById("tutorial-progress");
+const tutorialStage = document.getElementById("tutorial-stage");
+const tutorialScene = document.getElementById("tutorial-scene");
+const tutorialBubble = document.getElementById("tutorial-bubble");
+const tutorialText = document.getElementById("tutorial-text");
+const tutorialNextButton = document.getElementById("tutorial-next-button");
+const tutorialScanButton = document.getElementById("tutorial-scan-button");
+const tutorialAudio = document.getElementById("tutorial-audio");
 const selectedYears = document.getElementById("selected-years");
 const selectedSets = document.getElementById("selected-sets");
 const scannerCloseButton = document.getElementById("scanner-close-button");
@@ -78,6 +90,23 @@ let selectedPackFiles = [];
 let songPool = new Map();
 let songQueues = new Map();
 let scanLocked = false;
+let tutorialIndex = 0;
+
+const tutorialSteps = [
+  { text: "Witajcie w Hitsterze! Przed wami talia wybranych piosenek i jedno pytanie: kiedy to leciało? Bez zerkania w datę, spryciarze.", scene: '<div class="demo-card demo-stack">♪</div><div class="demo-note">♫</div><div class="demo-question">?</div>' },
+  { text: "Ułóżcie karty w stos. Każdy dostaje jedną kartę odkrytą — jej data to początek waszej muzycznej osi czasu.", scene: '<div class="demo-card demo-stack">♪</div><div class="demo-arrow">➜</div><div class="demo-card demo-revealed">1985</div>' },
+  { text: "Do tego każdy bierze jeden żeton Hitster z puli.", scene: '<div class="demo-token">H</div><div class="demo-arrow">➜</div><div class="demo-token demo-token-player">H</div>' },
+  { text: "Gracz bierze wierzchnią kartę ze stosu i ją skanuje. Potem odwraca telefon ekranem do dołu i zaczyna grać fragment piosenki. Słuchając, kładzie zakrytą kartę tam, gdzie jego zdaniem pasuje wśród już odkrytych kart.", scene: '<div class="demo-card demo-stack">♪</div><div class="demo-phone">▣<span>♫</span></div><div class="demo-card demo-moving">♪</div>' },
+  { text: "Na początku wybór jest prosty: przed pierwszą kartą albo po niej. Później robi się ciekawiej!", scene: '<div class="demo-card demo-moving">♪</div><div class="demo-card demo-revealed">1985</div><div class="demo-card demo-moving">♪</div>' },
+  { text: "Po odsłuchaniu odkrywacie kartę i sprawdzacie datę. Trafiła na właściwe miejsce? Zostaje. Nie trafiła? Ląduje na stosie kart odrzuconych.", scene: '<div class="demo-card demo-revealed">1978</div><div class="demo-card demo-revealed">1985</div><div class="demo-check">✓</div><div class="demo-discard">✕</div>' },
+  { text: "W czasie słuchania każdy może krzyknąć „Hitster!” i podać tytuł piosenki lub wykonawcę.", scene: '<div class="demo-note">♫</div><div class="demo-shout">HITSTER!</div>' },
+  { text: "Ktoś uważa, że to błędna odpowiedź? Też krzyczy „Hitster” i poprawia poprzednika.", scene: '<div class="demo-shout">HITSTER!</div><div class="demo-shout demo-correction">HITSTER!</div>' },
+  { text: "Za trafną odpowiedź bierzesz żeton z puli; za błędną oddajesz jeden.", scene: '<div class="demo-plus">+1</div><div class="demo-token">H</div><div class="demo-minus">−1</div>' },
+  { text: "Nie masz żetonu? Za pomyłkę nic się nie dzieje — poza krótką chwilą muzycznego wstydu.", scene: '<div class="demo-empty-token">0</div><div class="demo-shrug">¯\\_(ツ)_/¯</div>' },
+  { text: "Gdy uzbierasz cztery żetony, oddajesz trzy i bierzesz jedną odrzuconą kartę, jeśli jakaś jest. Jeśli nie, bierzesz kartę z wierzchu talii i odkrywasz ją. Bierzesz kartę i prawidłowo dokładasz do swojej osi czasu.", scene: '<div class="demo-token-cluster">H H H H</div><div class="demo-arrow">➜</div><div class="demo-token">H</div><div class="demo-card demo-revealed">1992</div>' },
+  { text: "Kto pierwszy dołoży dziesiątą kartę, wygrywa!", scene: '<div class="demo-card demo-revealed">10</div><div class="demo-winner">★</div>' },
+  { text: "A teraz telefon w dół, uszy w górę — gramy!", scene: '<div class="demo-good-luck">POWODZENIA!</div>' }
+];
 
 window.addEventListener("resize", () => {
   scheduleTextFit();
@@ -137,13 +166,62 @@ packInfoBackButton.addEventListener("click", () => {
   showScreen("home");
 });
 
-startScanButton.addEventListener("click", async () => {
+openTutorialButton.addEventListener("click", () => {
+  showScreen("tutorial");
+  playTutorialStep(0);
+});
+
+tutorialBackButton.addEventListener("click", () => showScreen("packInfo"));
+tutorialReplayButton.addEventListener("click", () => {
+  tutorialAudio.currentTime = 0;
+  tutorialAudio.play().then(() => {
+    tutorialReplayButton.textContent = "Odtwórz";
+  }).catch(() => {
+    tutorialReplayButton.textContent = "Spróbuj ponownie";
+  });
+});
+tutorialNextButton.addEventListener("click", () => playTutorialStep(tutorialIndex + 1));
+tutorialAudio.addEventListener("ended", () => {
+  if (!screens.tutorial.classList.contains("hidden") && tutorialIndex < tutorialSteps.length - 1) {
+    playTutorialStep(tutorialIndex + 1);
+  }
+});
+tutorialAudio.addEventListener("error", () => {
+  tutorialReplayButton.textContent = "Spróbuj ponownie";
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) tutorialAudio.pause();
+});
+
+startScanButton.addEventListener("click", beginScan);
+tutorialScanButton.addEventListener("click", beginScan);
+
+async function beginScan() {
   if (isMobileDevice() && !(await ensureOrientationAccess())) {
     alert("Czujnik ruchu jest wymagany na telefonie. Włącz go i spróbuj ponownie.");
     return;
   }
   await openScanner();
-});
+}
+
+function playTutorialStep(index) {
+  if (index >= tutorialSteps.length) return;
+  tutorialAudio.pause();
+  tutorialIndex = index;
+  const step = tutorialSteps[index];
+  tutorialProgress.textContent = `${index + 1} / ${tutorialSteps.length}`;
+  tutorialText.textContent = step.text;
+  tutorialStage.dataset.step = String(index + 1);
+  tutorialScene.innerHTML = step.scene;
+  tutorialBubble.classList.toggle("hidden", index === tutorialSteps.length - 1);
+  tutorialNextButton.classList.toggle("hidden", index === tutorialSteps.length - 1);
+  tutorialScanButton.classList.toggle("hidden", index !== tutorialSteps.length - 1);
+  tutorialReplayButton.textContent = "Odtwórz";
+  tutorialAudio.src = `tutorial/${String(index + 1).padStart(2, "0")}.mp3`;
+  tutorialAudio.play().catch(() => {
+    tutorialReplayButton.textContent = "Spróbuj ponownie";
+  });
+}
 
 turnSensorRetryButton.addEventListener("click", async () => {
   if (await ensureOrientationAccess()) {
@@ -604,6 +682,9 @@ function showScannerError(message) {
 }
 
 function showScreen(name) {
+  if (name !== "tutorial" && !screens.tutorial.classList.contains("hidden")) {
+    tutorialAudio.pause();
+  }
   Object.entries(screens).forEach(([key, element]) => {
     element.classList.toggle("hidden", key !== name);
   });

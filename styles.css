@@ -379,6 +379,234 @@ input {
   text-shadow: var(--neon-shadow);
 }
 
+.pack-actions {
+  display: grid;
+  gap: 1rem;
+  width: 100%;
+  justify-items: center;
+}
+
+.tutorial-open-button,
+.tutorial-skip-button {
+  min-height: 48px;
+  padding: 0.65rem 1.4rem;
+  border: 1px solid var(--pink-red);
+  border-radius: 22px;
+  background: rgba(226, 42, 170, 0.16);
+  color: #fff;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.tutorial-open-button {
+  width: calc(100% - 40px);
+  font-size: clamp(1.1rem, 5vw, 1.6rem);
+}
+
+.tutorial-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding-bottom: max(20px, env(safe-area-inset-bottom));
+}
+
+.tutorial-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.tutorial-header .top-action {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+#tutorial-progress {
+  color: #fff;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.tutorial-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 30px;
+  background: radial-gradient(circle at 75% 45%, rgba(226, 42, 170, 0.3), transparent 55%), rgba(16, 11, 42, 0.55);
+}
+
+.tutorial-host {
+  position: absolute;
+  z-index: 2;
+  bottom: -1%;
+  left: -9%;
+  width: 69%;
+  height: 94%;
+  object-fit: cover;
+  object-position: center top;
+  filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.45));
+  animation: tutorial-host-bob 3s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.tutorial-scene {
+  position: absolute;
+  top: 8%;
+  right: 3%;
+  width: 62%;
+  height: 76%;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(6px, 2vw, 14px);
+  color: #fff;
+  text-align: center;
+}
+
+.tutorial-scene > * {
+  animation: tutorial-appear 0.65s ease-out both;
+}
+
+.tutorial-scene > :nth-child(2) { animation-delay: 0.25s; }
+.tutorial-scene > :nth-child(3) { animation-delay: 0.5s; }
+.tutorial-scene > :nth-child(4) { animation-delay: 0.75s; }
+
+.demo-card {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: clamp(50px, 15vw, 78px);
+  height: clamp(68px, 21vw, 110px);
+  border: 3px solid #fff;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #f17, #952dbc);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.4);
+  font-size: clamp(1.3rem, 5vw, 2rem);
+  font-weight: 800;
+}
+
+.demo-stack::before,
+.demo-stack::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  z-index: -1;
+  border: 3px solid #fff;
+  border-radius: 12px;
+  background: #8d36bb;
+  transform: translate(-8px, 6px) rotate(-8deg);
+}
+
+.demo-stack::after { transform: translate(-14px, 11px) rotate(-14deg); }
+.demo-revealed { background: linear-gradient(145deg, #2f9fb9, #19508b); font-size: clamp(1rem, 4vw, 1.5rem); }
+.demo-moving { animation: tutorial-card-move 2.3s ease-in-out infinite alternate !important; }
+.demo-arrow { font-size: clamp(1.7rem, 8vw, 3rem); color: #ffbde7; }
+.demo-note { font-size: clamp(3rem, 14vw, 5rem); color: #ff8ed2; text-shadow: var(--neon-shadow); }
+.demo-question { font-size: clamp(3rem, 15vw, 6rem); font-weight: 900; color: #ffbde7; }
+.demo-token,
+.demo-empty-token {
+  display: grid;
+  place-items: center;
+  width: clamp(58px, 17vw, 88px);
+  aspect-ratio: 1;
+  border: 5px solid #ffe6a5;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 25%, #fff8cc, #d98516 70%);
+  box-shadow: 0 0 18px #f7bc42;
+  color: #7e3411;
+  font-size: 2rem;
+  font-weight: 900;
+}
+
+.demo-token-player { animation: tutorial-token-move 1.6s ease-in-out infinite alternate !important; }
+.demo-empty-token { background: rgba(255, 255, 255, 0.08); border-color: #9f8d9f; box-shadow: none; color: #ddd; }
+.demo-phone { width: 58px; height: 105px; border: 5px solid #b9dfff; border-radius: 14px; background: #20345e; font-size: 2rem; animation: tutorial-phone-turn 2.5s ease-in-out infinite alternate !important; }
+.demo-phone span { display: block; color: #ff8ed2; }
+.demo-check,
+.demo-discard { font-size: 3rem; font-weight: 900; }
+.demo-check { color: #66ef9b; }
+.demo-discard { color: #ff6376; }
+.demo-shout { padding: 0.6rem; border: 3px solid #ff7cc6; border-radius: 30px; background: #6b1c69; font-weight: 900; transform: rotate(-8deg); }
+.demo-correction { border-color: #80deff; background: #24518a; transform: rotate(8deg); }
+.demo-plus,
+.demo-minus { font-size: 2.2rem; font-weight: 900; }
+.demo-plus { color: #66ef9b; }
+.demo-minus { color: #ff6376; }
+.demo-shrug { width: 100%; font-size: clamp(1.5rem, 6vw, 2.5rem); }
+.demo-token-cluster { width: 100%; color: #ffd36b; font-size: 1.8rem; font-weight: 900; letter-spacing: 0.12em; }
+.demo-winner { font-size: 5rem; color: #ffd66d; text-shadow: 0 0 20px #f7bc42; }
+.demo-good-luck { color: #fff; font-size: clamp(1.6rem, 7vw, 3rem); font-weight: 900; text-shadow: var(--neon-shadow); }
+
+.tutorial-stage[data-step="13"] .tutorial-host {
+  left: 50%;
+  width: 95%;
+  height: 88%;
+  object-fit: contain;
+  transform: translateX(-50%);
+  animation: none;
+}
+
+.tutorial-stage[data-step="13"] .tutorial-scene {
+  top: 0;
+  right: 0;
+  width: 100%;
+  height: 25%;
+  z-index: 3;
+}
+
+.tutorial-bubble {
+  position: relative;
+  flex: 0 0 auto;
+  max-height: min(32svh, 230px);
+  overflow-y: auto;
+  padding: 0.8rem 1rem;
+  border: 2px solid #ff8ed2;
+  border-radius: 24px;
+  background: #fff4fc;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+  color: #382040;
+  font-size: clamp(0.9rem, 3.6vw, 1.1rem);
+  line-height: 1.32;
+}
+
+.tutorial-bubble strong { color: #bc187c; }
+.tutorial-bubble p { margin: 0.2rem 0 0; }
+.tutorial-footer { display: flex; justify-content: flex-end; align-items: center; min-height: 4rem; }
+.tutorial-skip-button { min-width: 7rem; }
+.tutorial-footer .cta-button { width: calc(100% - 40px); }
+
+@keyframes tutorial-appear {
+  from { opacity: 0; transform: translateY(18px) scale(0.85); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes tutorial-host-bob {
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes tutorial-card-move {
+  to { transform: translateX(18px) rotate(7deg); }
+}
+
+@keyframes tutorial-token-move {
+  to { transform: translateX(14px); }
+}
+
+@keyframes tutorial-phone-turn {
+  to { transform: rotateY(180deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tutorial-host,
+  .tutorial-scene > * { animation: none !important; }
+}
+
 .set-swatches {
   display: inline-flex;
   align-items: center;
