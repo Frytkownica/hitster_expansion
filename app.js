@@ -182,7 +182,10 @@ tutorialBackButton.addEventListener("click", () => {
 tutorialForwardButton.addEventListener("click", () => playTutorialStep(tutorialIndex + 1));
 tutorialAudio.addEventListener("play", () => tutorialStage.classList.toggle("is-speaking", true));
 tutorialAudio.addEventListener("pause", () => tutorialStage.classList.toggle("is-speaking", false));
-tutorialAudio.addEventListener("ended", () => tutorialStage.classList.toggle("is-speaking", false));
+tutorialAudio.addEventListener("ended", () => {
+  tutorialStage.classList.toggle("is-speaking", false);
+  if (tutorialIndex < tutorialSteps.length - 1) playTutorialStep(tutorialIndex + 1);
+});
 tutorialAudio.addEventListener("error", () => {
   tutorialAudio.controls = true;
 });

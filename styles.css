@@ -481,6 +481,8 @@ input {
   text-align: center;
 }
 
+.tutorial-stage[data-step="5"] .tutorial-scene { right: 11%; }
+
 .tutorial-scene > * {
   animation: tutorial-appear 0.65s ease-out both;
 }
@@ -543,12 +545,13 @@ input {
 .demo-turn-phone .phone-notch { animation: tutorial-phone-front 5s ease-in-out infinite; }
 .demo-turn-phone .phone-camera { animation: tutorial-phone-back 5s ease-in-out infinite; }
 .demo-turn-phone .note { animation: tutorial-phone-notes 5s ease-in-out infinite; }
-.demo-scan-beam { position: absolute; z-index: 3; left: -90%; top: 35%; width: 90%; height: 3px; background: var(--blue); box-shadow: var(--shadow-blue); animation: tutorial-scan 5s ease-in-out infinite; }
+.demo-scan-beam { position: absolute; z-index: 3; left: 110%; top: 35%; width: 90%; height: 3px; background: var(--blue); box-shadow: var(--shadow-blue); animation: tutorial-scan 5s ease-in-out infinite; }
 .demo-placement { position: relative; width: 100%; height: clamp(140px, 40vw, 205px); }
 .demo-placement > .demo-back { position: absolute; top: 0; left: 0; animation: tutorial-back-sweep 3s ease-in-out infinite alternate; }
 .demo-placement-row { position: absolute; bottom: 0; width: 100%; display: flex; align-items: center; justify-content: space-between; }
 .demo-unknown { background: linear-gradient(145deg, #f17, #952dbc); }
 .demo-results { width: 100%; display: flex; align-items: start; justify-content: space-evenly; gap: 0.35rem; }
+.demo-results .demo-card { font-size: clamp(1rem, 4vw, 1.5rem); }
 .demo-result { display: grid; justify-items: center; gap: 0.4rem; }
 .demo-correct { background: linear-gradient(145deg, #4bdc83, #148649); }
 .demo-wrong { background: linear-gradient(145deg, #ff6376, #a41f3d); }

@@ -32,7 +32,7 @@ node("tutorial-audio").events.pause();
 assert(!node("tutorial-stage").classList.contains("is-speaking"));
 assert.equal(node("tutorial-audio").src, "tutorial/01.mp3");
 assert.equal(node("tutorial-progress").textContent, "1 / 13");
-node("tutorial-forward-button").events.click();
+node("tutorial-audio").events.ended();
 assert.equal(node("tutorial-audio").src, "tutorial/02.mp3");
 node("tutorial-back-button").events.click();
 assert.equal(node("tutorial-audio").src, "tutorial/01.mp3");
@@ -63,7 +63,7 @@ assert.equal(node("tutorial-progress").textContent, "13 / 13");
 assert(node("tutorial-bubble").classList.contains("hidden"));
 assert(!node("tutorial-footer").classList.contains("hidden"));
 assert(node("tutorial-forward-button").disabled);
-node("tutorial-forward-button").events.click();
+node("tutorial-audio").events.ended();
 assert.equal(node("tutorial-progress").textContent, "13 / 13");
 for (let index = 1; index <= 13; index++) {
   assert(fs.existsSync(path.join(assets, "tutorial", `${String(index).padStart(2, "0")}.mp3`)));
