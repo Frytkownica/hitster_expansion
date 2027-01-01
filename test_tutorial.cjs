@@ -28,18 +28,34 @@ vm.runInNewContext(fs.readFileSync(path.join(assets, "app.js"), "utf8"), { docum
 node("open-tutorial-button").events.click();
 assert.equal(node("tutorial-audio").src, "tutorial/01.mp3");
 assert.equal(node("tutorial-progress").textContent, "1 / 13");
-node("tutorial-audio").events.ended();
+node("tutorial-forward-button").events.click();
 assert.equal(node("tutorial-audio").src, "tutorial/02.mp3");
-for (let index = 3; index <= 13; index++) {
-  node("tutorial-next-button").events.click();
+node("tutorial-back-button").events.click();
+assert.equal(node("tutorial-audio").src, "tutorial/01.mp3");
+node("tutorial-back-button").events.click();
+assert(!node("screen-pack-info").classList.contains("hidden"));
+node("open-tutorial-button").events.click();
+for (let index = 2; index <= 13; index++) {
+  node("tutorial-forward-button").events.click();
   assert.equal(node("tutorial-audio").src, `tutorial/${String(index).padStart(2, "0")}.mp3`);
+  if (index === 3) assert.match(node("tutorial-scene").innerHTML, /demo-token-stack/);
+  if (index === 4) assert.match(node("tutorial-scene").innerHTML, /turn-phone-active/);
+  if (index === 5) assert.equal((node("tutorial-scene").innerHTML.match(/demo-unknown/g) || []).length, 2);
+  if (index === 6) assert.match(node("tutorial-scene").innerHTML, /demo-correct[\s\S]*demo-check[\s\S]*demo-wrong[\s\S]*demo-discard/);
+  if (index === 11) {
+    assert.equal((node("tutorial-scene").innerHTML.match(/hitster-token\.svg/g) || []).length, 3);
+    assert.match(node("tutorial-scene").innerHTML, /demo-portfolio/);
+  }
 }
 assert.equal(node("tutorial-progress").textContent, "13 / 13");
 assert(node("tutorial-bubble").classList.contains("hidden"));
-assert(!node("tutorial-scan-button").classList.contains("hidden"));
-node("tutorial-audio").events.ended();
+assert(!node("tutorial-footer").classList.contains("hidden"));
+assert(node("tutorial-forward-button").disabled);
+node("tutorial-forward-button").events.click();
 assert.equal(node("tutorial-progress").textContent, "13 / 13");
 for (let index = 1; index <= 13; index++) {
   assert(fs.existsSync(path.join(assets, "tutorial", `${String(index).padStart(2, "0")}.mp3`)));
 }
+assert(fs.existsSync(path.join(assets, "tutorial/card-back.png")));
+assert(fs.existsSync(path.join(assets, "tutorial/hitster-token.svg")));
 console.log("Tutorial steps and audio assets: OK");

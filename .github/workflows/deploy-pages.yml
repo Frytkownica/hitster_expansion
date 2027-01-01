@@ -46,7 +46,7 @@ jobs:
           cp config.js _site/
           cp vendor/textFit.min.js _site/vendor/
           cp songs/*.json _site/songs/
-          cp tutorial/*.mp3 tutorial/*.png _site/tutorial/
+          cp tutorial/*.mp3 tutorial/*.png tutorial/*.svg _site/tutorial/
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v5
