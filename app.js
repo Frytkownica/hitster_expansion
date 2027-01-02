@@ -296,7 +296,7 @@ resolveStopButton.addEventListener("click", () => {
   stopSpotifyPreview();
 });
 
-window.addEventListener("deviceorientation", (event) => {
+function handleOrientation(event) {
   if (!waitingForFlip) {
     return;
   }
@@ -314,7 +314,7 @@ window.addEventListener("deviceorientation", (event) => {
     }
   }
   finishTurnIfReady();
-});
+}
 
 turnReadyButton.addEventListener("click", () => {
   if (!activeSong?.spotify_id) {
@@ -766,24 +766,30 @@ function isMobileDevice() {
 }
 
 async function ensureOrientationAccess() {
-  const orientationApi = window.DeviceOrientationEvent;
-  const motionApi = window.DeviceMotionEvent;
-  const permissionOwner = orientationApi?.requestPermission ? orientationApi : motionApi;
-  const permissionApi = permissionOwner?.requestPermission;
-
-  if (!orientationApi && !motionApi) {
+  if (!window.isSecureContext) {
+    alert("Aby wykryć odwrócenie telefonu, otwórz stronę przez HTTPS.");
     return false;
   }
-
-  if (typeof permissionApi !== "function") {
-    return "ondeviceorientation" in window || "ondevicemotion" in window;
-  }
-
-  try {
-    return (await permissionApi.call(permissionOwner)) === "granted";
-  } catch (_) {
+  const orientation = window.DeviceOrientationEvent;
+  if (!orientation && !("ondeviceorientation" in window)) {
+    alert("Przeglądarka nie udostępnia orientacji telefonu. Otwórz stronę bezpośrednio w Safari lub Chrome.");
     return false;
   }
+  const permission = orientation?.requestPermission ? orientation : window.DeviceMotionEvent;
+  if (typeof permission?.requestPermission === "function") {
+    try {
+      if (await permission.requestPermission() !== "granted") {
+        alert("Brak zgody na dostęp do ruchu i orientacji. Zezwól tej stronie na dostęp w ustawieniach przeglądarki i spróbuj ponownie.");
+        return false;
+      }
+    } catch (error) {
+      console.warn("Orientation permission request failed", error);
+      alert("Nie udało się poprosić o dostęp do ruchu i orientacji. Otwórz stronę bezpośrednio w przeglądarce i spróbuj ponownie.");
+      return false;
+    }
+  }
+  window.addEventListener("deviceorientation", handleOrientation);
+  return true;
 }
 
 function isFaceDown(beta, gamma) {

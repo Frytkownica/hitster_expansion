@@ -1247,7 +1247,7 @@ input {
   margin-top: 0;
 }
 
-.resolve-preview-pill {
+.resolve-preview-pill, .resolve-stop-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1255,22 +1255,10 @@ input {
   border-radius: 999px;
   background: var(--transparent-button);
   color: var(--panel-white-soft);
-  font-size: 7rem;
+  font-size: 1.1rem;
   font-weight: var(--thin_font);
   letter-spacing: 0.08em;
   text-transform: uppercase;
-}
-
-.resolve-stop-button {
-  border: 0;
-  border-radius: 999px;
-  padding: 10px 16px;
-  background: var(--transparent-button);
-  color: var(--panel-white-soft);
-  font-size: 1.1rem;
-  font-weight: var(--extra_thick_font);
-  text-transform: uppercase;
-  cursor: pointer;
 }
 
 .resolve-layout {
