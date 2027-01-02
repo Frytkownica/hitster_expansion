@@ -16,7 +16,8 @@ kartami QR i lokalna baza utworow.
 - skanuje kody QR w formacie `hitsterexp:<qr_code_id>`,
 - laduje wybrane paczki z katalogu `songs/`,
 - losuje jeden utwor przypisany do zeskanowanej karty,
-- wymaga odwrocenia telefonu ekranem w dol przed pokazaniem odpowiedzi,
+- w Bingo odtwarza kolor, zapowiedź kategorii i zadanie przez łącznie co najmniej 4 sekundy na ekranie,
+- przygotowuje odtwarzacz Spotify bez uruchamiania muzyki. Na telefonie włącza utwór po odwróceniu ekranu w dół i pokazuje odpowiedź po potwierdzeniu postępu odtwarzania,
 - pokazuje wykonawce, tytul, rok i oznaczenie wspolpracy,
 - odtwarza podglad utworu przez Spotify Embed, jezeli rekord ma `spotify_id`,
 - zapamietuje wybor paczek w `localStorage`.
@@ -30,14 +31,17 @@ JSON hostowanych razem ze strona.
 index.html              # ekran aplikacji
 styles.css              # wyglad i animacje
 app.js                  # logika gry, skaner, paczki, Spotify Embed
+audio/                  # nagrania Róży do Bingo
 songs/packs.json        # lista dostepnych paczek
 songs/standard.json     # glowna baza kart i utworow
 vendor/pretext/         # dopasowanie tekstu
 vendor/jsqr/            # lokalny dekoder QR, również dla odwróconych kolorów
 pack-metadata.cjs       # walidacja paczek i aktualizacja liczby utworów oraz lat
-test_orientation.js     # testy skanera, odtwarzania i czujnika
-test_bingo.js           # testy losowania i przebiegu rundy Bingo
-test_helpers.js         # wspólne środowisko testowe przeglądarki i Spotify
+tests/
+  test_orientation.js   # testy skanera, odtwarzania i czujnika
+  test_bingo.js         # testy losowania i przebiegu rundy Bingo
+  test_tutorial.cjs     # testy samouczka i jego nagrań
+  test_helpers.js       # wspólne środowisko testowe przeglądarki i Spotify
 ```
 
 ## Format paczki

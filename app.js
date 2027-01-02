@@ -4,7 +4,7 @@ const SELECTED_PACKS_KEY = "hitsterexp:selected-packs";
 const TURN_FALLBACK_MS = 4500;
 const SPOTIFY_START_TIMEOUT_MS = 8000;
 const SPOTIFY_MAX_ATTEMPTS = 5;
-const SPOTIFY_STALL_MS = 3500;
+const VOICE_CLIP_TIMEOUT_MS = 10000;
 const BINGO_INTRO_MS = 4000;
 const BINGO_COLORS = { pink: "Różowy", yellow: "Żółty", green: "Zielony", blue: "Niebieski", purple: "Fioletowy" };
 const BINGO_CATEGORIES = ["year1", "year2", "before", "artist", "decade", "title"];
@@ -125,6 +125,9 @@ let activeSong = null;
 let bingo = null;
 let bingoRound = null;
 let bingoIntroTimer = null;
+let bingoVoice = null;
+let voiceTimer = null;
+let voiceNeedsTap = false;
 let turnFallbackTimer = null;
 let spotifyStartTimer = null;
 let faceDown = null;
@@ -132,9 +135,9 @@ let spotifyIframeApi = null;
 let spotifyController = null;
 let controllerGeneration = 0;
 let playbackState = "idle";
-let spotifyProgressTimer = null;
+let spotifyAttempt = 0;
+let turnArmed = false;
 let pendingSpotifyUri = null;
-let spotifyPlayTimer = 0;
 let spotifyPosition = null;
 let fitRaf = 0;
 let scannerFoundTimer = 0;
@@ -168,7 +171,7 @@ const tutorialSteps = [
 
 function setSpotifyIframeApi(IFrameAPI) {
   spotifyIframeApi = IFrameAPI;
-  if (pendingSpotifyUri) {
+  if (playbackState === "connecting") {
     createSpotifyController(pendingSpotifyUri);
   }
 }
@@ -331,9 +334,10 @@ resolveStopButton.addEventListener("click", stopSpotifyPreview);
 
 function handleOrientation(event) {
   if (currentScreen !== "turn" || document.hidden) return;
+  if (playbackState !== "waiting" && faceDown === null) return;
   if (!Number.isFinite(event.beta) || !Number.isFinite(event.gamma)) return;
   faceDown = isFaceDown(event.beta, event.gamma);
-  if (faceDown) finishTurnFlow();
+  if (faceDown) startSpotifyAfterFlip();
 }
 
 turnReadyButton.addEventListener("click", requestTurnPlayback);
@@ -637,23 +641,30 @@ function drawBingoRound(game) {
     case "year2": {
       const years = 2 + Math.floor(Math.random() * 4);
       round.title = "Podaj rok";
+      round.clip = `year_${years}`;
       round.detail = `± ${years} ${years === 5 ? "lat" : "lata"}`;
       break;
     }
-    case "before":
+    case "before": {
+      const previous = game.previousYear && Math.random() < 0.5;
       round.title = "Przed czy po";
-      round.detail = game.previousYear && Math.random() < 0.5
+      round.clip = previous ? "before_song" : "before_2k";
+      round.detail = previous
         ? `poprzedniej piosence (${game.previousYear})?` : "roku 2000?";
       break;
+    }
     case "artist":
+      round.clip = "solo";
       round.title = "Singiel czy zespół?";
       round.detail = "";
       break;
     case "decade":
+      round.clip = "decade";
       round.title = "Lata…";
       round.detail = "Z której dekady jest ten utwór?";
       break;
     case "title":
+      round.clip = "words";
       round.title = "Długi tytuł";
       round.detail = "Czy tytuł ma więcej niż dwa słowa?";
       break;
@@ -678,8 +689,53 @@ function showBingoIntro() {
   bingoIntro.classList.remove("hidden");
   bingoIntroTimer = window.setTimeout(() => {
     bingoIntroTimer = null;
-    if (playbackState === "playing") promptForFlip();
+    promptForFlip();
   }, BINGO_INTRO_MS);
+
+  const { color, clip } = bingoRound;
+  const clips = [color[0].toUpperCase() + color.slice(1), "Category", clip];
+  const voice = new Audio();
+  bingoVoice = voice;
+  function nextClip() {
+    if (voice !== bingoVoice) return;
+    if (clips.length) {
+      voice.src = `audio/${clips.shift()}.mp3`;
+      playBingoClip();
+    } else {
+      stopBingoVoice();
+      promptForFlip();
+    }
+  }
+  voice.onended = nextClip;
+  voice.onerror = () => {
+    if (voice === bingoVoice) showPlaybackError("BŁĄD ZAPOWIEDZI RÓŻY");
+  };
+  nextClip();
+}
+
+function playBingoClip() {
+  const voice = bingoVoice;
+  const src = voice.src;
+  voiceNeedsTap = false;
+  window.clearTimeout(voiceTimer);
+  voiceTimer = window.setTimeout(voice.onerror, VOICE_CLIP_TIMEOUT_MS);
+  voice.play().catch(error => {
+    if (voice !== bingoVoice || voice.src !== src) return;
+    if (error.name !== "NotAllowedError") return voice.onerror();
+    window.clearTimeout(voiceTimer);
+    voiceNeedsTap = true;
+    turnReadyButton.textContent = "ODTWÓRZ ZAPOWIEDŹ";
+    turnReadyButton.classList.remove("hidden");
+  });
+}
+
+function stopBingoVoice() {
+  window.clearTimeout(voiceTimer);
+  voiceNeedsTap = false;
+  if (!bingoVoice) return;
+  bingoVoice.onended = bingoVoice.onerror = null;
+  bingoVoice.pause();
+  bingoVoice = null;
 }
 
 function showTurnScreen() {
@@ -700,78 +756,102 @@ function showTurnScreen() {
     document.getElementById("resolve-joker").classList.toggle("hidden", !bingoRound.joker);
   }
   if (bingoRound) showBingoIntro();
-  preloadSpotifyPreview(`spotify:track:${activeSong.spotify_id}`);
-  if (isFirefoxBrowser()) {
-    requestTurnPlayback();
-  } else {
-    turnReadyButton.textContent = "ROZPOCZNIJ MUZYKĘ";
-    turnReadyButton.classList.remove("hidden");
-  }
+  turnArmed = isFirefoxBrowser();
+  spotifyAttempt = 0;
+  connectSpotify();
 }
 
 function requestTurnPlayback() {
   if (currentScreen !== "turn" || document.hidden || !activeSong?.spotify_id) return;
-  if (!pendingSpotifyUri) {
-    if (bingoRound) showBingoIntro();
-    preloadSpotifyPreview(`spotify:track:${activeSong.spotify_id}`);
-  }
-  if (isMobileDevice()) window.addEventListener("deviceorientation", handleOrientation);
+  if (playbackState === "idle") return showTurnScreen();
   turnReadyButton.classList.add("hidden");
-  turnRescanButton.classList.add("hidden");
-  const ready = playbackState === "ready";
-  waitForPlayback(ready);
-  if (ready) playSpotifyPreview();
-  else scheduleSpotifyPlay();
+  if (voiceNeedsTap) playBingoClip();
+  if (playbackState === "ready") {
+    activateSpotifyElement();
+    turnArmed = true;
+    promptForFlip();
+  }
 }
 
-function waitForPlayback(loaded, attempt = 1) {
-  clearTurnFallback();
-  clearTurnAnimation();
-  spotifyPosition = null;
-  playbackState = loaded ? "buffering" : "connecting";
-  turnStatus.textContent = loaded ? "BUFOROWANIE MUZYKI…" : "ŁĄCZENIE ZE SPOTIFY…";
-  if (attempt > 1) turnStatus.textContent += ` ${attempt}/${SPOTIFY_MAX_ATTEMPTS}`;
+function connectSpotify() {
+  playbackState = "connecting";
+  pendingSpotifyUri = `spotify:track:${activeSong.spotify_id}`;
+  spotifyAttempt++;
+  turnStatus.textContent = "ŁĄCZENIE ZE SPOTIFY…";
+  if (spotifyAttempt > 1) turnStatus.textContent += ` ${spotifyAttempt}/${SPOTIFY_MAX_ATTEMPTS}`;
+  armSpotifyTimeout();
+  if (!spotifyIframeApi && spotifyAttempt > 1) {
+    const script = document.getElementById("spotify-api");
+    const retry = document.createElement("script");
+    retry.id = script.id;
+    retry.src = script.src;
+    script.replaceWith(retry);
+  }
+  createSpotifyController(pendingSpotifyUri);
+}
+
+function armSpotifyTimeout() {
+  window.clearTimeout(spotifyStartTimer);
   spotifyStartTimer = window.setTimeout(() => {
-    stopSpotifyPreview();
-    if (attempt >= SPOTIFY_MAX_ATTEMPTS) {
+    if (spotifyAttempt >= SPOTIFY_MAX_ATTEMPTS) {
       showPlaybackError("Problemy z Spotify...");
       return;
     }
-    if (!spotifyIframeApi) {
-      const script = document.getElementById("spotify-api");
-      const retry = document.createElement("script");
-      retry.id = script.id;
-      retry.src = script.src;
-      script.replaceWith(retry);
-    } else if (attempt >= 2) {
-      destroySpotifyController();
-    }
-    preloadSpotifyPreview(`spotify:track:${activeSong.spotify_id}`);
-    waitForPlayback(false, attempt + 1);
-    scheduleSpotifyPlay();
+    destroySpotifyController();
+    connectSpotify();
   }, SPOTIFY_START_TIMEOUT_MS);
 }
 
 function showPlaybackError(message) {
+  stopSpotifyPreview();
   endTurnTracking();
   playbackState = "error";
   turnStatus.textContent = message;
+  turnReadyButton.classList.add("hidden");
   turnRescanButton.classList.remove("hidden");
 }
 
-function promptForFlip() {
-  if (bingoIntroTimer !== null) {
-    turnStatus.textContent = "MUZYKA GRA";
-    return;
+function spotifyReady() {
+  if (playbackState !== "connecting" || document.hidden) return;
+  window.clearTimeout(spotifyStartTimer);
+  spotifyStartTimer = null;
+  playbackState = "ready";
+  turnStatus.textContent = "SPOTIFY POŁĄCZONE";
+  if (!turnArmed && !voiceNeedsTap) {
+    turnReadyButton.textContent = "DALEJ";
+    turnReadyButton.classList.remove("hidden");
   }
+  promptForFlip();
+}
+
+function promptForFlip() {
+  if (playbackState !== "ready" || !turnArmed || bingoIntroTimer !== null || bingoVoice || document.hidden) return;
+  playbackState = "waiting";
   bingoIntro.classList.add("hidden");
+  if (faceDown) return startSpotifyAfterFlip();
   turnStatus.textContent = "ODWRÓĆ TELEFON";
   turnPhone.classList.add("turn-phone-active");
-  if (faceDown) return finishTurnFlow();
+  if (isMobileDevice()) window.addEventListener("deviceorientation", handleOrientation);
   turnFallbackTimer = window.setTimeout(() => {
-    if (!isMobileDevice()) finishTurnFlow();
+    if (!isMobileDevice()) startSpotifyAfterFlip();
     else if (faceDown === null) showTurnSensorError();
   }, TURN_FALLBACK_MS);
+}
+
+function startSpotifyAfterFlip() {
+  if (playbackState !== "waiting" || document.hidden || (isMobileDevice() && !faceDown)) return;
+  clearTurnFallback();
+  clearTurnAnimation();
+  playbackState = "buffering";
+  turnStatus.textContent = "BUFOROWANIE MUZYKI…";
+  spotifyPosition = null;
+  armSpotifyTimeout();
+  try {
+    const play = spotifyController.play || spotifyController.resume;
+    play.call(spotifyController)?.catch?.(error => console.warn("Spotify playback failed", error));
+  } catch (error) {
+    console.warn("Spotify playback failed", error);
+  }
 }
 
 function renderResolve() {
@@ -789,6 +869,7 @@ function renderResolve() {
 }
 
 function endTurnTracking() {
+  stopBingoVoice();
   window.clearTimeout(bingoIntroTimer);
   bingoIntroTimer = null;
   bingoIntro.classList.add("hidden");
@@ -814,8 +895,6 @@ function clearTurnAnimation() {
 }
 
 function clearTurnFallback() {
-  window.clearTimeout(spotifyProgressTimer);
-  spotifyProgressTimer = null;
   if (turnFallbackTimer) {
     window.clearTimeout(turnFallbackTimer);
     turnFallbackTimer = null;
@@ -905,7 +984,6 @@ function isFaceDown(beta, gamma) {
 }
 
 function showTurnSensorError() {
-  stopSpotifyPreview();
   showPlaybackError("BRAK SYGNAŁU");
   turnSensorError.classList.remove("hidden");
   turnSensorRetryButton.classList.remove("hidden");
@@ -917,50 +995,19 @@ function clearTurnSensorError() {
 }
 
 function finishTurnFlow() {
-  if (playbackState !== "playing" || bingoIntroTimer !== null || document.hidden) return;
+  if (playbackState !== "buffering" || document.hidden) return;
   if (bingoRound) completeBingoRound(bingo, bingoRound, activeSong.year);
   playbackState = "revealed";
   endTurnTracking();
   renderResolve();
 }
 
-function preloadSpotifyPreview(uri) {
-  pendingSpotifyUri = uri;
-  playbackState = "preloading";
-  turnStatus.textContent = "ŁĄCZENIE ZE SPOTIFY…";
-  if (!spotifyController) {
-    createSpotifyController(uri);
-    return;
-  }
-  const load = spotifyController.loadEntity || spotifyController.loadUri;
-  load?.call(spotifyController, uri);
-}
-
-function scheduleSpotifyPlay() {
-  window.clearTimeout(spotifyPlayTimer);
-  spotifyPlayTimer = window.setTimeout(playSpotifyPreview, 800);
-}
-
-function playSpotifyPreview() {
-  if (!spotifyController || !pendingSpotifyUri || document.hidden) return;
-  window.clearTimeout(spotifyPlayTimer);
-  spotifyPlayTimer = 0;
-  activateSpotifyElement();
-  const result = typeof spotifyController.resume === "function"
-    ? spotifyController.resume()
-    : spotifyController.play?.();
-  result?.catch?.(error => console.warn("Spotify playback failed", error));
-}
-
 function stopSpotifyPreview() {
   clearTurnFallback();
-  window.clearTimeout(spotifyPlayTimer);
-  spotifyPlayTimer = 0;
-  spotifyPosition = null;
   pendingSpotifyUri = null;
   playbackState = "idle";
   resolveStopButton.disabled = true;
-  spotifyController?.pause?.()?.catch?.(error => console.warn("Spotify pause failed", error));
+  destroySpotifyController();
 }
 
 function destroySpotifyController() {
@@ -1078,51 +1125,40 @@ document.fonts?.addEventListener("loadingdone", scheduleTextFit);
 function createSpotifyController(uri) {
   if (!spotifyIframeApi || spotifyController) return;
   const generation = ++controllerGeneration;
-  // Spotify replaces its mount node with an iframe. Keep the parent for retries.
+  // A fresh embed binds its ready event to this track and isolates late retries.
   const mount = document.createElement("div");
   spotifyAutoplayHost.replaceChildren(mount);
-  spotifyIframeApi.createController(mount, { uri, width: "1", height: "1" }, controller => {
-    if (generation !== controllerGeneration || !pendingSpotifyUri) {
-      controller.destroy?.();
-      return;
-    }
-    spotifyController = controller;
-    controller.addListener("playback_update", event => {
-      if (generation === controllerGeneration) handleSpotifyUpdate(event);
+  try {
+    spotifyIframeApi.createController(mount, { uri, width: "1", height: "1" }, controller => {
+      if (generation !== controllerGeneration || !pendingSpotifyUri) {
+        controller.destroy?.();
+        return;
+      }
+      spotifyController = controller;
+      controller.addListener("ready", () => {
+        if (generation === controllerGeneration) spotifyReady();
+      });
+      controller.addListener("playback_update", event => {
+        if (generation === controllerGeneration) handleSpotifyUpdate(event);
+      });
     });
-    if (playbackState === "connecting") scheduleSpotifyPlay();
-  });
+  } catch (error) {
+    console.warn("Spotify connection failed", error);
+  }
 }
 
 function handleSpotifyUpdate({ data }) {
   if (!pendingSpotifyUri || data?.playingURI !== pendingSpotifyUri || document.hidden) return;
-  if (playbackState === "preloading") {
-    playbackState = "ready";
-    turnStatus.textContent = "SPOTIFY POŁĄCZONE";
+  if (playbackState === "connecting" && data.isPaused && data.isBuffering === false) {
+    spotifyReady();
     return;
   }
-  if (playbackState === "connecting") {
-    playbackState = "buffering";
-    turnStatus.textContent = "BUFOROWANIE MUZYKI…";
-    if (spotifyPlayTimer) playSpotifyPreview();
-  }
-  if (playbackState !== "buffering" && playbackState !== "playing") return;
+  if (playbackState !== "buffering") return;
   if (data.isPaused !== false || data.isBuffering !== false || !Number.isFinite(data.position)) {
-    if (playbackState === "playing") waitForPlayback(true);
     spotifyPosition = null;
     return;
   }
-
   const advanced = spotifyPosition !== null && data.position > spotifyPosition;
   spotifyPosition = data.position;
-  if (!advanced) return;
-  if (playbackState === "buffering") {
-    clearTurnFallback();
-    playbackState = "playing";
-    promptForFlip();
-  }
-  if (playbackState === "playing") {
-    window.clearTimeout(spotifyProgressTimer);
-    spotifyProgressTimer = window.setTimeout(() => waitForPlayback(true), SPOTIFY_STALL_MS);
-  }
+  if (advanced) finishTurnFlow();
 }

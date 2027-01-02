@@ -200,9 +200,11 @@ input {
 }
 
 .spotify-autoplay-host {
+  /* Spotify lazy-loads its iframe only near the viewport. */
   position: fixed;
-  left: -9999px;
-  top: -9999px;
+  inset: 0 auto auto 0;
+  opacity: 0;
+  pointer-events: none;
   width: 1px;
   height: 1px;
   overflow: hidden;

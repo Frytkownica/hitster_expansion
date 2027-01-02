@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-const assets = __dirname;
+const assets = path.resolve(__dirname, "..");
 const nodes = new Map();
 function node(id) {
   if (!nodes.has(id)) {

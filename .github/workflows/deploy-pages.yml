@@ -30,7 +30,7 @@ jobs:
 
       - name: Prepare Pages artifact
         run: |
-          mkdir -p _site/vendor _site/songs _site/tutorial
+          mkdir -p _site/vendor _site/songs _site/tutorial _site/audio
           node pack-metadata.cjs --write
           sed -E "s#(app\.js|styles\.css)\"#\1?v=$GITHUB_SHA\"#g" index.html > _site/index.html
           cp styles.css _site/
@@ -38,6 +38,7 @@ jobs:
           cp -R vendor/pretext vendor/jsqr _site/vendor/
           cp songs/*.json _site/songs/
           cp tutorial/*.mp3 tutorial/*.png tutorial/*.svg _site/tutorial/
+          cp audio/{Pink,Yellow,Green,Blue,Purple,Category,year_{2..5},before_2k,before_song,solo,decade,words}.mp3 _site/audio/
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v5

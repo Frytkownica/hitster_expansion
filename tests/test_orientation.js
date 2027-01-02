@@ -1,11 +1,12 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const path = require("node:path");
 const {
   context, run, node, window, navigator, document, timers, events,
   spotify, listeners, uri, update, checkTurn, START_MS, PROGRESS_MS
 } = require("./test_helpers");
 
-const html = fs.readFileSync("index.html", "utf8");
+const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
 const SPOTIFY_MAX_ATTEMPTS = run("SPOTIFY_MAX_ATTEMPTS");
 const RESUMED_MS = 300;
 const AFTER_RESUME_MS = 500;
@@ -16,16 +17,28 @@ assert.equal(isFaceDown(null, null), false, "missing sensor data must stay block
 
 assert.ok(html.indexOf("window.__spotifyIframeApi") < html.indexOf("https://open.spotify.com/embed/iframe-api/v1"));
 
+const flip = () => context.handleOrientation({ beta: 175, gamma: 0 });
 for (const automatic of [false, true]) {
   navigator.userAgent = automatic ? "FxiOS iPhone" : "iPhone";
   run('activeSong = { spotify_id: "test" }');
   const before = spotify.plays;
   context.showTurnScreen();
-  update(0, { isPaused: true });
   checkTurn(false);
-  assert.equal(spotify.plays, before + Number(automatic));
-  if (!automatic) node("turn-ready-button").events.click();
+  update(0, { playingURI: "spotify:track:other", isPaused: true });
+  checkTurn(false);
+  if (automatic) listeners.ready();
+  else {
+    update(0, { isPaused: true });
+    checkTurn(false);
+    node("turn-ready-button").events.click();
+  }
+  checkTurn(true);
+  context.handleOrientation({ beta: 90, gamma: 0 });
+  assert.equal(spotify.plays, before);
+  flip();
+  flip();
   assert.equal(spotify.plays, before + 1);
+  checkTurn(false);
   update(START_MS);
   update(PROGRESS_MS, { playingURI: "spotify:track:other" });
   update(START_MS);
@@ -34,27 +47,7 @@ for (const automatic of [false, true]) {
   update(RESUMED_MS);
   checkTurn(false);
   update(AFTER_RESUME_MS);
-  checkTurn(true);
-  update(AFTER_RESUME_MS);
-  timers.get(run("spotifyProgressTimer"))();
-  checkTurn(false);
-  update(RESUMED_MS);
-  update(AFTER_RESUME_MS);
-  checkTurn(true);
-  update(AFTER_RESUME_MS + 10, { isPaused: true });
-  checkTurn(false);
-  context.handleOrientation({ beta: 175, gamma: 0 });
-  checkTurn(false);
-  const beforeRetry = spotify.plays;
-  timers.get(run("spotifyStartTimer"))();
-  checkTurn(false);
-  assert(node("turn-ready-button").classList.contains("hidden"));
-  update(0, { isPaused: true });
-  assert.equal(spotify.plays, beforeRetry + 1);
-  update(START_MS);
-  checkTurn(false);
-  update(PROGRESS_MS);
-  assert.equal(node("screen-resolve").classList.contains("hidden"), false);
+  assert.equal(run("currentScreen"), "resolve");
   assert(!events.has("deviceorientation"));
   assert.equal(run("spotifyStartTimer"), null);
   context.resetResolveView();
@@ -62,54 +55,64 @@ for (const automatic of [false, true]) {
   run('activeSong = { spotify_id: "test" }');
   const baseline = spotify.plays;
   const previousDestroyed = spotify.destroyed;
-  const staleUpdate = listeners.playback_update;
   context.showTurnScreen();
-  if (!automatic) node("turn-ready-button").events.click();
   for (let attempt = 1; attempt <= SPOTIFY_MAX_ATTEMPTS; attempt++) {
+    const stale = { ...listeners };
+    listeners.ready();
+    if (attempt === 1) {
+      if (!automatic) node("turn-ready-button").events.click();
+      flip();
+    }
     update(0, { isBuffering: true });
     assert.equal(spotify.plays, baseline + attempt);
     checkTurn(false);
     assert(node("turn-rescan-button").classList.contains("hidden"));
     timers.get(run("spotifyStartTimer"))();
-    if (spotify.destroyed > previousDestroyed) {
-      for (const position of [START_MS, PROGRESS_MS]) {
-        staleUpdate({ data: { playingURI: uri, position, isPaused: false, isBuffering: false } });
-      }
-      checkTurn(false);
+    assert.equal(spotify.destroyed, previousDestroyed + attempt);
+    stale.ready();
+    for (const position of [START_MS, PROGRESS_MS]) {
+      stale.playback_update({ data: { playingURI: uri, position, isPaused: false, isBuffering: false } });
     }
+    checkTurn(false);
   }
-  update(START_MS);
-  update(PROGRESS_MS);
-  checkTurn(false);
   assert.equal(node("turn-status").textContent, "Problemy z Spotify...");
-  assert.equal(node("turn-rescan-button").classList.contains("hidden"), false);
+  assert(!node("turn-rescan-button").classList.contains("hidden"));
   assert.equal(run("spotifyStartTimer"), null);
   assert.equal(run("pendingSpotifyUri"), null);
-  assert(spotify.destroyed > previousDestroyed);
   assert(!events.has("deviceorientation"));
   context.resetResolveView();
 }
 
 run('activeSong = { spotify_id: "test" }');
+const before = spotify.plays;
 context.showTurnScreen();
-update(START_MS);
-update(PROGRESS_MS);
+listeners.ready();
 timers.get(run("turnFallbackTimer"))();
-assert.equal(node("turn-rescan-button").classList.contains("hidden"), false);
+assert.equal(spotify.plays, before);
+assert(!node("turn-rescan-button").classList.contains("hidden"));
 assert(!events.has("deviceorientation"));
 context.showTurnScreen();
-update(START_MS);
-update(PROGRESS_MS);
+listeners.ready();
 document.hidden = true;
 events.get("visibilitychange")();
 assert(!events.has("deviceorientation"));
-assert.equal(run("spotifyProgressTimer"), null);
 assert.equal(run("pendingSpotifyUri"), null);
 checkTurn(false);
 document.hidden = false;
 events.get("visibilitychange")();
 node("turn-ready-button").events.click();
+listeners.ready();
 assert(events.has("deviceorientation"));
+assert.equal(spotify.plays, before);
+context.resetResolveView();
+
+navigator.userAgent = "Firefox desktop";
+run('activeSong = { spotify_id: "test" }');
+context.showTurnScreen();
+listeners.ready();
+assert.equal(spotify.plays, before);
+timers.get(run("turnFallbackTimer"))();
+assert.equal(spotify.plays, before + 1);
 context.resetResolveView();
 
 async function checkScanner() {

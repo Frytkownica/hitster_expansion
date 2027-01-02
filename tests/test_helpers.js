@@ -1,8 +1,9 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const path = require("node:path");
 const vm = require("node:vm");
 
-const source = fs.readFileSync("app.js", "utf8");
+const source = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
 const nodes = new Map();
 function node(id) {
   if (!nodes.has(id)) {
@@ -22,13 +23,14 @@ function node(id) {
 }
 
 const timers = new Map();
+const delays = new Map();
 let timerId = 0;
 const events = new Map();
 const window = {
   addEventListener(name, fn) { events.set(name, fn); },
   removeEventListener(name, fn) { if (events.get(name) === fn) events.delete(name); },
   requestAnimationFrame() { return 1; }, cancelAnimationFrame() {},
-  setTimeout(fn) { timers.set(++timerId, fn); return timerId; },
+  setTimeout(fn, ms) { timers.set(++timerId, fn); delays.set(timerId, ms); return timerId; },
   clearTimeout(id) { timers.delete(id); }
 };
 const navigator = { userAgent: "iPhone" };
@@ -45,7 +47,7 @@ context.setSpotifyIframeApi({
   createController(host, options, done) {
     done({
       addListener(name, fn) { listeners[name] = fn; },
-      loadUri() {}, resume() { spotify.plays++; }, pause() {}, destroy() { spotify.destroyed++; }
+      play() { spotify.plays++; }, destroy() { spotify.destroyed++; }
     });
   }
 });
@@ -58,6 +60,6 @@ function checkTurn(ready) {
   assert.equal(node("screen-resolve").classList.contains("hidden"), true);
 }
 module.exports = {
-  context, run, node, window, navigator, document, timers, events,
+  context, run, node, window, navigator, document, timers, delays, events,
   spotify, listeners, uri, update, checkTurn, START_MS, PROGRESS_MS
 };
