@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700;800&family=Orbitron:wght@500;700&display=swap" rel="stylesheet">
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E">
-    <link rel="stylesheet" href="styles.css?v=theme-fixed">
+    <link rel="stylesheet" href="styles.css?v=resolve-fit">
     <script>
       window.__spotifyIframeApi = null;
       window.onSpotifyIframeApiReady = (IFrameAPI) => {
@@ -21,8 +21,8 @@
       window.HitsterPretext = pretext;
       window.dispatchEvent(new Event("pretext-ready"));
     </script>
-    <script src="app.js?v=orientation-access" defer></script>
-    <script src="https://open.spotify.com/embed/iframe-api/v1" async></script>
+    <script src="app.js?v=resolve-fit" defer></script>
+    <script id="spotify-api" src="https://open.spotify.com/embed/iframe-api/v1" async></script>
   </head>
   <body>
     <main class="app">
@@ -163,12 +163,12 @@
             <span class="note note-tiny">♪</span>
           </div>
           <div class="turn-copy">
-            <h2>ODWRÓĆ TELEFON</h2>
-            <p>Następnie muzyka się zacznie</p>
+            <h2 id="turn-status" role="status">ŁĄCZENIE ZE SPOTIFY…</h2>
             <p id="turn-sensor-error" class="turn-sensor-error hidden" role="alert">
               Nie wykryto czujnika ruchu. Włącz go i spróbuj ponownie.
             </p>
-            <button id="turn-ready-button" class="turn-ready-button" type="button">GOTOWE</button>
+            <button id="turn-ready-button" class="turn-ready-button hidden" type="button">ROZPOCZNIJ MUZYKĘ</button>
+            <button id="turn-rescan-button" class="turn-ready-button hidden" type="button">WRÓĆ DO SKANOWANIA</button>
             <button id="turn-sensor-retry-button" class="turn-sensor-retry-button hidden" type="button">
               SPRÓBUJ PONOWNIE
             </button>

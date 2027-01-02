@@ -1,10 +1,9 @@
 const PREFIX = "hitsterexp:";
 const PACKS_FILE = "songs/packs.json";
 const SELECTED_PACKS_KEY = "hitsterexp:selected-packs";
-const TURN_TRANSITION_MS = 600;
 const TURN_FALLBACK_MS = 4500;
-const SPOTIFY_PLAYBACK_SETTLE_MS = 300;
 const SPOTIFY_START_TIMEOUT_MS = 8000;
+const SPOTIFY_MAX_ATTEMPTS = 5;
 
 const screens = {
   home: document.getElementById("screen-home"),
@@ -102,6 +101,8 @@ const scannerCanvas = document.getElementById("scanner-canvas");
 const turnPhone = document.getElementById("turn-phone");
 const turnSensorError = document.getElementById("turn-sensor-error");
 const turnSensorRetryButton = document.getElementById("turn-sensor-retry-button");
+const turnStatus = document.getElementById("turn-status");
+const turnRescanButton = document.getElementById("turn-rescan-button");
 const turnReadyButton = document.getElementById("turn-ready-button");
 const nextCardButton = document.getElementById("next-card-button");
 const nextCardLabel = document.getElementById("next-card-label");
@@ -120,10 +121,8 @@ let scannerSession = 0;
 let scannerRaf = 0;
 let lastScanAt = 0;
 let activeSong = null;
-let turnAnimationTimer = null;
 let turnFallbackTimer = null;
 let spotifyStartTimer = null;
-let spotifyStartTimedOut = false;
 let waitingForFlip = false;
 let orientationSignalSeen = false;
 let latestOrientationBeta = null;
@@ -136,7 +135,7 @@ let spotifyLoadedUri = null;
 let spotifyPlayRequested = false;
 let spotifyPlayTimer = 0;
 let spotifyPreviewStarted = false;
-let spotifyPlaybackConfirmTimer = 0;
+let spotifyPosition = null;
 let fitRaf = 0;
 let scannerFoundTimer = 0;
 let packs = [];
@@ -248,10 +247,7 @@ startScanButton.addEventListener("click", beginScan);
 tutorialScanButton.addEventListener("click", beginScan);
 
 async function beginScan() {
-  if (isMobileDevice() && !(await ensureOrientationAccess())) {
-    alert("Czujnik ruchu jest wymagany na telefonie. Włącz go i spróbuj ponownie.");
-    return;
-  }
+  if (isMobileDevice() && !(await ensureOrientationAccess())) return;
   await openScanner();
 }
 
@@ -316,25 +312,10 @@ function handleOrientation(event) {
   finishTurnIfReady();
 }
 
-turnReadyButton.addEventListener("click", () => {
-  if (!activeSong?.spotify_id) {
-    return;
-  }
-
-  startSpotifyPreview(`spotify:track:${activeSong.spotify_id}`);
-  turnReadyButton.disabled = true;
-  turnReadyButton.textContent = "ŁADOWANIE MUZYKI...";
-  // If Spotify never confirms playback, stop gating the reveal so the player is not stuck here.
-  spotifyStartTimer = window.setTimeout(() => {
-    spotifyStartTimer = null;
-    if (!waitingForFlip || spotifyPreviewStarted) {
-      return;
-    }
-
-    spotifyStartTimedOut = true;
-    turnReadyButton.textContent = "MUZYKA NIE RUSZYŁA - ODWRÓĆ TELEFON";
-    finishTurnIfReady();
-  }, SPOTIFY_START_TIMEOUT_MS);
+turnReadyButton.addEventListener("click", requestTurnPlayback);
+turnRescanButton.addEventListener("click", () => {
+  resetResolveView();
+  openScanner();
 });
 
 async function openScanner() {
@@ -636,17 +617,66 @@ function showTurnScreen() {
   orientationSignalSeen = false;
   latestOrientationBeta = null;
   latestOrientationGamma = null;
-  spotifyStartTimedOut = false;
   clearTurnFallback();
   clearTurnSensorError();
-  turnReadyButton.disabled = false;
-  turnReadyButton.textContent = "GOTOWE";
-  turnReadyButton.classList.toggle("hidden", isFirefoxBrowser());
   clearTurnAnimation();
-  turnPhone.classList.remove("turn-phone-active");
-  turnAnimationTimer = window.setTimeout(() => {
-    turnPhone.classList.add("turn-phone-active");
-  }, TURN_TRANSITION_MS);
+  turnRescanButton.classList.add("hidden");
+  turnReadyButton.classList.add("hidden");
+  if (!activeSong.spotify_id) {
+    turnStatus.textContent = "BRAK NAGRANIA W SPOTIFY";
+    turnRescanButton.classList.remove("hidden");
+    return;
+  }
+  if (isFirefoxBrowser()) {
+    requestTurnPlayback();
+  } else {
+    turnStatus.textContent = spotifyLoadedUri ? "SPOTIFY POŁĄCZONE" : "ŁĄCZENIE ZE SPOTIFY…";
+    turnReadyButton.textContent = "ROZPOCZNIJ MUZYKĘ";
+    turnReadyButton.classList.remove("hidden");
+  }
+}
+
+function requestTurnPlayback() {
+  if (!waitingForFlip || !activeSong?.spotify_id) return;
+  turnReadyButton.classList.add("hidden");
+  turnRescanButton.classList.add("hidden");
+  waitForPlayback();
+  startSpotifyPreview(`spotify:track:${activeSong.spotify_id}`);
+}
+
+function waitForPlayback(attempt = 1) {
+  clearTurnFallback();
+  clearTurnAnimation();
+  spotifyPreviewStarted = false;
+  spotifyPosition = null;
+  turnStatus.textContent = spotifyLoadedUri ? "BUFOROWANIE MUZYKI…" : "ŁĄCZENIE ZE SPOTIFY…";
+  spotifyStartTimer = window.setTimeout(() => {
+    spotifyStartTimer = null;
+    stopSpotifyPreview();
+    if (attempt < SPOTIFY_MAX_ATTEMPTS) {
+      if (!spotifyIframeApi) {
+        const script = document.getElementById("spotify-api");
+        const retry = document.createElement("script");
+        retry.id = script.id;
+        retry.src = script.src;
+        script.replaceWith(retry);
+      }
+      waitForPlayback(attempt + 1);
+      startSpotifyPreview(`spotify:track:${activeSong.spotify_id}`);
+      return;
+    }
+    waitingForFlip = false;
+    turnStatus.textContent = "Problemy z Spotify...";
+    turnRescanButton.classList.remove("hidden");
+  }, SPOTIFY_START_TIMEOUT_MS);
+}
+
+function promptForFlip() {
+  clearTurnFallback();
+  turnStatus.textContent = "ODWRÓĆ TELEFON";
+  turnPhone.classList.add("turn-phone-active");
+  finishTurnIfReady();
+  if (!waitingForFlip) return;
   turnFallbackTimer = window.setTimeout(() => {
     if (!waitingForFlip) {
       return;
@@ -681,10 +711,6 @@ function renderResolve() {
 
   if (activeSong.spotify_id) {
     resolvePreviewBar.classList.remove("hidden");
-    const spotifyUri = `spotify:track:${activeSong.spotify_id}`;
-    if (isFirefoxBrowser() || !spotifyPreviewStarted) {
-      startSpotifyPreview(spotifyUri);
-    }
   } else {
     stopSpotifyPreview();
   }
@@ -702,10 +728,6 @@ function resetResolveView() {
 }
 
 function clearTurnAnimation() {
-  if (turnAnimationTimer) {
-    window.clearTimeout(turnAnimationTimer);
-    turnAnimationTimer = null;
-  }
   turnPhone.classList.remove("turn-phone-active");
 }
 
@@ -809,6 +831,8 @@ function isFaceDown(beta, gamma) {
 
 function showTurnSensorError() {
   waitingForFlip = false;
+  turnStatus.textContent = "BRAK SYGNAŁU";
+  stopSpotifyPreview();
   clearTurnAnimation();
   clearTurnFallback();
   turnSensorError.classList.remove("hidden");
@@ -833,12 +857,7 @@ function finishTurnIfReady() {
     return;
   }
 
-  // Firefox starts after the flip. Chromium needs the earlier GOTOWE gesture,
-  // so do not reveal until Spotify confirms that audio has actually started.
-  if (!isFirefoxBrowser() && activeSong?.spotify_id && !spotifyPreviewStarted && !spotifyStartTimedOut) {
-    return;
-  }
-
+  if (!waitingForFlip || !spotifyPreviewStarted) return;
   finishTurnFlow();
 }
 
@@ -862,7 +881,7 @@ function startSpotifyPreview(uri) {
 }
 
 function preloadSpotifyPreview(uri) {
-  clearSpotifyPlaybackConfirmation();
+  spotifyPosition = null;
   pendingSpotifyUri = uri;
   spotifyLoadedUri = null;
   spotifyPlayRequested = false;
@@ -896,7 +915,7 @@ function playSpotifyPreview(uri) {
 }
 
 function stopSpotifyPreview() {
-  clearSpotifyPlaybackConfirmation();
+  spotifyPosition = null;
   pendingSpotifyUri = null;
   spotifyLoadedUri = null;
   spotifyPlayRequested = false;
@@ -983,18 +1002,20 @@ function scheduleTextFit() {
   fitRaf = window.requestAnimationFrame(() => {
     const brand = document.querySelector(".brand-hitster");
     const subtitle = document.querySelector(".brand-subtitle");
-    if (brand?.clientWidth) {
-      let size = fitText(brand, brand.clientWidth - 1, 1, Infinity, true);
+    for (const element of [brand, resolveYear]) {
+      if (!element?.clientWidth) continue;
+      const height = element === resolveYear ? element.clientHeight / 1.06 : Infinity;
+      let size = fitText(element, element.clientWidth - 1, 1, height, true);
       if (size) {
         const range = document.createRange();
-        range.selectNodeContents(brand);
+        range.selectNodeContents(element);
         const renderedWidth = range.getBoundingClientRect().width;
-        if (renderedWidth > brand.clientWidth - 1) {
-          size *= (brand.clientWidth - 1) / renderedWidth;
-          brand.style.fontSize = `${size}px`;
+        if (renderedWidth > element.clientWidth - 1) {
+          size *= (element.clientWidth - 1) / renderedWidth;
+          element.style.fontSize = `${size}px`;
         }
       }
-      if (subtitle && size) subtitle.style.fontSize = `${size / 3}px`;
+      if (element === brand && subtitle && size) subtitle.style.fontSize = `${size / 3}px`;
     }
     document.querySelectorAll(".cta-button").forEach(button => {
       const label = button.querySelector(".cta-label");
@@ -1032,24 +1053,7 @@ function createSpotifyController(uri) {
     },
     (controller) => {
       spotifyController = controller;
-      controller.addListener?.("playback_update", (event) => {
-        if (event?.data?.playingURI !== pendingSpotifyUri) {
-          return;
-        }
-
-        spotifyLoadedUri = pendingSpotifyUri;
-        if (event?.data?.isPaused === false) {
-          confirmSpotifyPlayback(pendingSpotifyUri);
-        }
-        if (spotifyPlayRequested) {
-          playSpotifyPreview(pendingSpotifyUri);
-        }
-      });
-      controller.addListener?.("playback_started", (event) => {
-        if (event?.data?.playingURI === pendingSpotifyUri) {
-          confirmSpotifyPlayback(pendingSpotifyUri);
-        }
-      });
+      controller.addListener?.("playback_update", handleSpotifyUpdate);
       if (pendingSpotifyUri) {
         const shouldPlay = spotifyPlayRequested;
         preloadSpotifyPreview(pendingSpotifyUri);
@@ -1061,28 +1065,28 @@ function createSpotifyController(uri) {
   );
 }
 
-function confirmSpotifyPlayback(uri) {
-  if (pendingSpotifyUri !== uri || spotifyPreviewStarted || spotifyPlaybackConfirmTimer) {
+function handleSpotifyUpdate({ data }) {
+  if (!pendingSpotifyUri || data?.playingURI !== pendingSpotifyUri) return;
+  spotifyLoadedUri = pendingSpotifyUri;
+  if (spotifyPlayRequested) playSpotifyPreview(pendingSpotifyUri);
+  if (!waitingForFlip) return;
+  if (!spotifyStartTimer && !spotifyPreviewStarted) {
+    if (turnRescanButton.classList.contains("hidden")) turnStatus.textContent = "SPOTIFY POŁĄCZONE";
     return;
   }
 
-  spotifyPlaybackConfirmTimer = window.setTimeout(() => {
-    spotifyPlaybackConfirmTimer = 0;
-    if (pendingSpotifyUri !== uri) {
-      return;
-    }
-
+  if (data.isPaused !== false || data.isBuffering !== false || !Number.isFinite(data.position)) {
+    if (spotifyPreviewStarted) waitForPlayback();
+    spotifyPosition = null;
+    turnStatus.textContent = "BUFOROWANIE MUZYKI…";
+    return;
+  }
+  if (spotifyPreviewStarted) return;
+  turnStatus.textContent = "BUFOROWANIE MUZYKI…";
+  const advanced = spotifyPosition !== null && data.position > spotifyPosition;
+  spotifyPosition = data.position;
+  if (advanced) {
     spotifyPreviewStarted = true;
-    if (!isFirefoxBrowser() && waitingForFlip) {
-      turnReadyButton.textContent = "MUZYKA GRA — ODWRÓĆ TELEFON";
-      finishTurnIfReady();
-    }
-  }, SPOTIFY_PLAYBACK_SETTLE_MS);
-}
-
-function clearSpotifyPlaybackConfirmation() {
-  if (spotifyPlaybackConfirmTimer) {
-    window.clearTimeout(spotifyPlaybackConfirmTimer);
-    spotifyPlaybackConfirmTimer = 0;
+    promptForFlip();
   }
 }
