@@ -42,6 +42,14 @@
 
   --blue: #39c5ff;
   --token_color: #9f8d9f;
+  --bingo-pink: #f76893;
+  --bingo-yellow: #ffe942;
+  --bingo-green: #63ef9a;
+  --bingo-blue: #51caff;
+  --bingo-purple: #9638fa;
+  --bingo-night: #100921;
+  --bingo-white: #fff;
+  --host-width: min(40svh, 142vw);
   --tutorial_card_1: #2f9fb9;
   --tutorial_card_2: #19508b;
   --tutorial-stage-border: rgba(255, 255, 255, 0.18);
@@ -627,7 +635,7 @@ input {
   bottom: -15px;
   left: -20px;
   z-index: 900;
-  width: min(40svh, 142vw);
+  width: var(--host-width);
   height: auto;
   filter: drop-shadow(5px 5px 10px rgb(0, 0, 0));
   animation: tutorial-host-bob 3s ease-in-out infinite;
@@ -1041,6 +1049,180 @@ input {
   gap: clamp(16px, 6vh, 56px);
   align-items: center;
 }
+
+/* The scanned card keeps its color through the reveal. */
+.screen[data-color="pink"] { --bingo-light: var(--bingo-pink); }
+.screen[data-color="yellow"] { --bingo-light: var(--bingo-yellow); }
+.screen[data-color="green"] { --bingo-light: var(--bingo-green); }
+.screen[data-color="blue"] { --bingo-light: var(--bingo-blue); }
+.screen[data-color="purple"] { --bingo-light: var(--bingo-purple); }
+
+.screen[data-color] {
+  --bingo-mid: color-mix(in srgb, var(--bingo-light) 55%, black);
+  --bingo-dark: color-mix(in srgb, var(--bingo-light) 17%, var(--bingo-night));
+  --bingo-glow: color-mix(in srgb, var(--bingo-light) 48%, transparent);
+  --blue: var(--bingo-light);
+  --shadow-blue: 0 0 18px var(--bingo-glow);
+  --panel-white-soft: var(--bingo-white);
+  --panel-grey: var(--bingo-light);
+  --pink-delicate: var(--bingo-white);
+  color: var(--bingo-white);
+  background:
+    radial-gradient(ellipse at 50% 46%, var(--bingo-night) 4%, var(--bingo-dark) 45%, transparent 85%),
+    linear-gradient(155deg, var(--bingo-light), var(--bingo-mid) 42%, var(--bingo-light));
+}
+
+.screen[data-color] .ambient {
+  background:
+    linear-gradient(122deg, transparent 9%, var(--bingo-glow) 10%, transparent 18%),
+    linear-gradient(238deg, transparent 9%, var(--bingo-glow) 10%, transparent 18%);
+}
+
+.screen[data-color] .ambient::after {
+  content: "";
+  position: absolute;
+  inset: 78% -50% -50%;
+  background:
+    linear-gradient(var(--bingo-glow) 1px, transparent 1px),
+    linear-gradient(90deg, var(--bingo-glow) 1px, transparent 1px);
+  background-size: 44px 44px;
+  transform-origin: top;
+  transform: perspective(350px) rotateX(68deg);
+  mask-image: linear-gradient(transparent, black 35%);
+}
+
+.screen[data-color] :is(.cta-button, .turn-ready-button) {
+  color: var(--bingo-night);
+  background: var(--bingo-light);
+  box-shadow: 0 0 28px var(--bingo-glow), inset 0 2px var(--shadow-white-strong);
+}
+#screen-resolve[data-color] .cta-label { text-shadow: none; }
+.screen[data-color] .resolve-stop-button {
+  border: 1px solid var(--bingo-light);
+  background: var(--bingo-dark);
+}
+.screen[data-color] .turn-phone {
+  --phone-width: min(36vw, 9.7rem, 24svh);
+  --pink: var(--bingo-white);
+  --neon-shadow: var(--shadow-blue);
+}
+.screen[data-color] .turn-copy h2 {
+  font-size: min(7vw, 5svh, 2.5rem);
+}
+.screen[data-color] .resolve-year,
+.bingo-heading,
+#resolve-joker {
+  color: var(--bingo-light);
+  text-shadow: 0 0 24px var(--bingo-glow);
+}
+#resolve-joker {
+  position: absolute;
+  left: 5%;
+  margin-top: 6px;
+  padding: 6px 10px;
+  background: var(--bingo-dark);
+  border-radius: 20px;
+  font: 700 clamp(0.75rem, 4vw, 1.25rem) Orbitron, sans-serif;
+}
+
+.bingo-intro {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 5% 21svh;
+  text-align: center;
+  text-wrap: balance;
+}
+.bingo-intro:not(.hidden) + .turn-phone { display: none; }
+.bingo-intro:not(.hidden) ~ .turn-copy {
+  position: absolute;
+  bottom: 8%;
+  left: min(30svh, 62%);
+  right: 4%;
+}
+.bingo-intro:not(.hidden) ~ .turn-copy h2 {
+  font-size: clamp(0.75rem, 3.4vw, 1rem);
+  letter-spacing: 0.05em;
+  text-shadow: 0 1px 3px var(--bingo-night), 0 0 8px var(--bingo-night);
+}
+.bingo-intro:not(.hidden) ~ .turn-copy .turn-ready-button {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 10px;
+  padding: 8px 4px;
+  font-size: clamp(0.75rem, 3.4vw, 1rem);
+  letter-spacing: 0.02em;
+  text-wrap: balance;
+}
+.bingo-host {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: calc(var(--host-width) * 2 / 3);
+  filter: drop-shadow(0 0 12px var(--bingo-glow));
+}
+.bingo-record {
+  position: relative;
+  width: min(32vw, 17svh, 170px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background:
+    conic-gradient(from 25deg, transparent, var(--bingo-glow) 12%, transparent 24% 50%, var(--bingo-glow) 62%, transparent 74%),
+    repeating-radial-gradient(var(--bingo-night) 0 3px, var(--bingo-dark) 3px 4px);
+  box-shadow: 0 0 0 2px var(--bingo-light), 0 0 35px var(--bingo-glow);
+}
+.bingo-record span {
+  display: grid;
+  place-items: center;
+  width: 43%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--bingo-light);
+  color: var(--bingo-night);
+  font-size: min(8vw, 4svh, 40px);
+}
+.bingo-heading {
+  margin-top: -0.5em;
+  transform: skew(-10deg) rotate(-5deg);
+  font: 700 min(15vw, 9svh, 82px)/1 Orbitron, sans-serif;
+  -webkit-text-stroke: 0.02em var(--bingo-white);
+  text-shadow: 0 0.075em var(--bingo-night), 0 0 24px var(--bingo-glow);
+}
+.bingo-color {
+  margin: 3svh 0 4svh;
+  font-size: min(4vw, 2.4svh, 20px);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  font-weight: 700;
+}
+.bingo-color::before, .bingo-color::after {
+  content: "✦";
+  margin-inline: 0.8em;
+  color: var(--bingo-light);
+}
+.bingo-intro h1 {
+  margin: 0;
+  font-size: min(13vw, 8svh, 68px);
+  line-height: 1.04;
+  text-shadow: 0 0 18px var(--bingo-glow);
+}
+.bingo-intro p {
+  margin: 1.5svh 0 0;
+  font-size: min(7vw, 4svh, 36px);
+  line-height: 1.14;
+  color: var(--bingo-light);
+  font-weight: 600;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bingo-host { animation: tutorial-host-bob 3s ease-in-out infinite; }
+  .bingo-record { animation: spin-vinyl 4s linear infinite; }
+}
+@keyframes spin-vinyl { to { transform: rotate(1turn); } }
 
 .turn-phone {
   --phone-width: clamp(8.5rem, 36vw, 9.7rem);

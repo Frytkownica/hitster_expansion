@@ -36,6 +36,8 @@ vendor/pretext/         # dopasowanie tekstu
 vendor/jsqr/            # lokalny dekoder QR, również dla odwróconych kolorów
 pack-metadata.cjs       # walidacja paczek i aktualizacja liczby utworów oraz lat
 test_orientation.js     # testy skanera, odtwarzania i czujnika
+test_bingo.js           # testy losowania i przebiegu rundy Bingo
+test_helpers.js         # wspólne środowisko testowe przeglądarki i Spotify
 ```
 
 ## Format paczki

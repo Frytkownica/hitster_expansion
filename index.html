@@ -150,6 +150,14 @@
       <section id="screen-turn" class="screen hidden">
         <div class="ambient"></div>
         <div class="screen-inner turn-layout">
+          <div id="bingo-intro" class="bingo-intro hidden" role="status">
+            <div class="bingo-record" aria-hidden="true"><span>♫</span></div>
+            <div id="bingo-heading" class="bingo-heading"></div>
+            <div id="bingo-color" class="bingo-color"></div>
+            <h1 id="bingo-title"></h1>
+            <p id="bingo-detail"></p>
+            <img class="bingo-host" src="tutorial/roza.png" alt="Róża">
+          </div>
           <div id="turn-phone" class="turn-phone" aria-hidden="true">
             <div class="phone-glow"></div>
             <div class="phone-frame">
@@ -180,6 +188,7 @@
       <section id="screen-resolve" class="screen hidden">
         <div class="ambient"></div>
         <div class="screen-inner resolve-layout">
+          <strong id="resolve-joker" class="hidden">JOKER!</strong>
           <button id="resolve-stop-button" class="resolve-stop-button" type="button">STOP</button>
 
           <div class="resolve-copy">

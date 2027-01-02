@@ -5,6 +5,9 @@ const TURN_FALLBACK_MS = 4500;
 const SPOTIFY_START_TIMEOUT_MS = 8000;
 const SPOTIFY_MAX_ATTEMPTS = 5;
 const SPOTIFY_STALL_MS = 3500;
+const BINGO_INTRO_MS = 4000;
+const BINGO_COLORS = { pink: "Różowy", yellow: "Żółty", green: "Zielony", blue: "Niebieski", purple: "Fioletowy" };
+const BINGO_CATEGORIES = ["year1", "year2", "before", "artist", "decade", "title"];
 
 const screens = {
   home: document.getElementById("screen-home"),
@@ -98,6 +101,7 @@ const scannerError = document.getElementById("scanner-error");
 const scannerVideo = document.getElementById("scanner-video");
 const scannerCanvas = document.getElementById("scanner-canvas");
 const turnPhone = document.getElementById("turn-phone");
+const bingoIntro = document.getElementById("bingo-intro");
 const turnSensorError = document.getElementById("turn-sensor-error");
 const turnSensorRetryButton = document.getElementById("turn-sensor-retry-button");
 const turnStatus = document.getElementById("turn-status");
@@ -118,6 +122,9 @@ let currentScreen = "home";
 let scannerRaf = 0;
 let lastScanAt = 0;
 let activeSong = null;
+let bingo = null;
+let bingoRound = null;
+let bingoIntroTimer = null;
 let turnFallbackTimer = null;
 let spotifyStartTimer = null;
 let faceDown = null;
@@ -280,7 +287,9 @@ tutorialScanButton.addEventListener("click", beginScan);
 async function beginScan() {
   const source = currentScreen;
   if (isMobileDevice() && !(await ensureOrientationAccess())) return;
-  if (currentScreen === source && !document.hidden) await openScanner();
+  if (currentScreen !== source || document.hidden) return;
+  bingo = gameMode.value === "1" ? newBingoGame() : null;
+  await openScanner();
 }
 
 function playTutorialStep(index) {
@@ -462,7 +471,7 @@ async function onScanSuccess(decodedText) {
   }
   const song = drawSong(qrCodeId);
   stopScanner();
-  activeSong = { ...song, collab: gameMode.value === "1" && song.collab };
+  activeSong = { ...song, collab: !!bingo && song.collab };
   showTurnScreen();
 }
 
@@ -600,6 +609,79 @@ function renderPackInfo() {
   });
 }
 
+function newBingoGame() {
+  return {
+    colors: Object.keys(BINGO_COLORS).map(() => 1),
+    categories: BINGO_CATEGORIES.map(() => 1),
+    sinceJoker: 0,
+    previousYear: null
+  };
+}
+
+function weightedIndex(weights) {
+  let roll = Math.random() * weights.reduce((sum, weight) => sum + weight, 0);
+  for (let i = 0; i < weights.length; i++) {
+    roll -= weights[i];
+    if (roll < 0) return i;
+  }
+  return weights.length - 1;
+}
+
+function drawBingoRound(game) {
+  const colorIndex = weightedIndex(game.colors);
+  const categoryIndex = weightedIndex(game.categories);
+  const joker = game.sinceJoker >= 5 && Math.random() < 1 / 20;
+  const round = { colorIndex, categoryIndex, joker, color: Object.keys(BINGO_COLORS)[colorIndex] };
+  switch (BINGO_CATEGORIES[categoryIndex]) {
+    case "year1":
+    case "year2": {
+      const years = 2 + Math.floor(Math.random() * 4);
+      round.title = "Podaj rok";
+      round.detail = `± ${years} ${years === 5 ? "lat" : "lata"}`;
+      break;
+    }
+    case "before":
+      round.title = "Przed czy po";
+      round.detail = game.previousYear && Math.random() < 0.5
+        ? `poprzedniej piosence (${game.previousYear})?` : "roku 2000?";
+      break;
+    case "artist":
+      round.title = "Singiel czy zespół?";
+      round.detail = "";
+      break;
+    case "decade":
+      round.title = "Lata…";
+      round.detail = "Z której dekady jest ten utwór?";
+      break;
+    case "title":
+      round.title = "Długi tytuł";
+      round.detail = "Czy tytuł ma więcej niż dwa słowa?";
+      break;
+  }
+  return round;
+}
+
+function completeBingoRound(game, round, year) {
+  // Only revealed cards affect future draws. A picked slot recovers in three misses.
+  for (const [weights, pick] of [[game.colors, round.colorIndex], [game.categories, round.categoryIndex]]) {
+    weights.forEach((weight, i) => { weights[i] = i === pick ? 0.25 : Math.min(1.5, weight + 0.25); });
+  }
+  game.sinceJoker = round.joker ? 0 : game.sinceJoker + 1;
+  game.previousYear = year;
+}
+
+function showBingoIntro() {
+  document.getElementById("bingo-heading").textContent = bingoRound.joker ? "JOKER!" : "BINGO!";
+  document.getElementById("bingo-color").textContent = BINGO_COLORS[bingoRound.color];
+  document.getElementById("bingo-title").textContent = bingoRound.title;
+  document.getElementById("bingo-detail").textContent = bingoRound.detail;
+  bingoIntro.classList.remove("hidden");
+  bingoIntroTimer = window.setTimeout(() => {
+    bingoIntroTimer = null;
+    if (playbackState === "playing") promptForFlip();
+  }, BINGO_INTRO_MS);
+}
+
 function showTurnScreen() {
   if (!activeSong || document.hidden) return;
   showScreen("turn");
@@ -612,6 +694,12 @@ function showTurnScreen() {
     return;
   }
 
+  if (bingo && !bingoRound) {
+    bingoRound = drawBingoRound(bingo);
+    screens.turn.dataset.color = screens.resolve.dataset.color = bingoRound.color;
+    document.getElementById("resolve-joker").classList.toggle("hidden", !bingoRound.joker);
+  }
+  if (bingoRound) showBingoIntro();
   preloadSpotifyPreview(`spotify:track:${activeSong.spotify_id}`);
   if (isFirefoxBrowser()) {
     requestTurnPlayback();
@@ -623,7 +711,10 @@ function showTurnScreen() {
 
 function requestTurnPlayback() {
   if (currentScreen !== "turn" || document.hidden || !activeSong?.spotify_id) return;
-  if (!pendingSpotifyUri) preloadSpotifyPreview(`spotify:track:${activeSong.spotify_id}`);
+  if (!pendingSpotifyUri) {
+    if (bingoRound) showBingoIntro();
+    preloadSpotifyPreview(`spotify:track:${activeSong.spotify_id}`);
+  }
   if (isMobileDevice()) window.addEventListener("deviceorientation", handleOrientation);
   turnReadyButton.classList.add("hidden");
   turnRescanButton.classList.add("hidden");
@@ -639,6 +730,7 @@ function waitForPlayback(loaded, attempt = 1) {
   spotifyPosition = null;
   playbackState = loaded ? "buffering" : "connecting";
   turnStatus.textContent = loaded ? "BUFOROWANIE MUZYKI…" : "ŁĄCZENIE ZE SPOTIFY…";
+  if (attempt > 1) turnStatus.textContent += ` ${attempt}/${SPOTIFY_MAX_ATTEMPTS}`;
   spotifyStartTimer = window.setTimeout(() => {
     stopSpotifyPreview();
     if (attempt >= SPOTIFY_MAX_ATTEMPTS) {
@@ -668,8 +760,11 @@ function showPlaybackError(message) {
 }
 
 function promptForFlip() {
-  clearTurnFallback();
-  playbackState = "playing";
+  if (bingoIntroTimer !== null) {
+    turnStatus.textContent = "MUZYKA GRA";
+    return;
+  }
+  bingoIntro.classList.add("hidden");
   turnStatus.textContent = "ODWRÓĆ TELEFON";
   turnPhone.classList.add("turn-phone-active");
   if (faceDown) return finishTurnFlow();
@@ -694,6 +789,9 @@ function renderResolve() {
 }
 
 function endTurnTracking() {
+  window.clearTimeout(bingoIntroTimer);
+  bingoIntroTimer = null;
+  bingoIntro.classList.add("hidden");
   window.removeEventListener("deviceorientation", handleOrientation);
   faceDown = null;
   clearTurnAnimation();
@@ -702,6 +800,10 @@ function endTurnTracking() {
 
 function resetResolveView() {
   activeSong = null;
+  bingoRound = null;
+  delete screens.turn.dataset.color;
+  delete screens.resolve.dataset.color;
+  document.getElementById("resolve-joker").classList.add("hidden");
   endTurnTracking();
   stopSpotifyPreview();
   clearTurnSensorError();
@@ -815,7 +917,8 @@ function clearTurnSensorError() {
 }
 
 function finishTurnFlow() {
-  if (playbackState !== "playing" || document.hidden) return;
+  if (playbackState !== "playing" || bingoIntroTimer !== null || document.hidden) return;
+  if (bingoRound) completeBingoRound(bingo, bingoRound, activeSong.year);
   playbackState = "revealed";
   endTurnTracking();
   renderResolve();
@@ -1013,7 +1116,11 @@ function handleSpotifyUpdate({ data }) {
   const advanced = spotifyPosition !== null && data.position > spotifyPosition;
   spotifyPosition = data.position;
   if (!advanced) return;
-  if (playbackState === "buffering") promptForFlip();
+  if (playbackState === "buffering") {
+    clearTurnFallback();
+    playbackState = "playing";
+    promptForFlip();
+  }
   if (playbackState === "playing") {
     window.clearTimeout(spotifyProgressTimer);
     spotifyProgressTimer = window.setTimeout(() => waitForPlayback(true), SPOTIFY_STALL_MS);
