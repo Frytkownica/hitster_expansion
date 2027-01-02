@@ -2,10 +2,10 @@
   {
     "name": "Standard Expansion",
     "file": "standard.json",
-    "songs": 333,
+    "songs": 321,
     "description": "Standardowe rozszerzenie z bazowymi piosenkami",
     "years_min": 1965,
-    "years_max": 2025,
+    "years_max": 2026,
     "set": [1, 2, 3]
   },
   {
@@ -41,7 +41,7 @@
     "songs": 200,
     "description": "Piosenki Bożonarodzeniowe",
     "years_min": 1965,
-    "years_max": 2025,
+    "years_max": 2026,
     "set": [1, 2]
   }
 ]

@@ -4,7 +4,8 @@
   "description": "Stworzenie wlasnej aplikacji webowej (PWA), dzialajacej podobnie do\r Hitster, ale z wlasna baza utworow oraz wlasnymi kodami QR.",
   "main": "app.js",
   "scripts": {
-    "test": "node test_orientation.js"
+    "test": "node test_orientation.js && node test_tutorial.cjs && node pack-metadata.cjs",
+    "packs": "node pack-metadata.cjs --write"
   },
   "repository": {
     "type": "git",

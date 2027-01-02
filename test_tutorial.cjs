@@ -26,6 +26,11 @@ const window = { addEventListener() {}, requestAnimationFrame() { return 1; }, c
 vm.runInNewContext(fs.readFileSync(path.join(assets, "app.js"), "utf8"), { document, window, console });
 
 node("open-tutorial-button").events.click();
+node("tutorial-audio").events.error();
+assert(!node("tutorial-audio").controls);
+assert(!node("tutorial-resume").classList.contains("hidden"));
+node("tutorial-resume").events.click();
+assert(node("tutorial-resume").classList.contains("hidden"));
 node("tutorial-audio").events.play();
 assert(node("tutorial-stage").classList.contains("is-speaking"));
 node("tutorial-audio").events.pause();

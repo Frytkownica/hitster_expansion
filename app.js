@@ -4,6 +4,7 @@ const SELECTED_PACKS_KEY = "hitsterexp:selected-packs";
 const TURN_FALLBACK_MS = 4500;
 const SPOTIFY_START_TIMEOUT_MS = 8000;
 const SPOTIFY_MAX_ATTEMPTS = 5;
+const SPOTIFY_STALL_MS = 3500;
 
 const screens = {
   home: document.getElementById("screen-home"),
@@ -71,7 +72,6 @@ gameMode.addEventListener("pointerup", event => finishModeSwipe(event));
 gameMode.addEventListener("pointercancel", event => finishModeSwipe(event, true));
 gameMode.addEventListener("lostpointercapture", event => finishModeSwipe(event, true));
 const playNowButton = document.getElementById("play-now-button");
-const playNowLabel = document.getElementById("play-now-label");
 const optionsButton = document.getElementById("options-button");
 const optionsCloseButton = document.getElementById("options-close-button");
 const saveOptionsButton = document.getElementById("save-options-button");
@@ -79,7 +79,6 @@ const packsList = document.getElementById("packs-list");
 const packInfoBackButton = document.getElementById("pack-info-back-button");
 const openTutorialButton = document.getElementById("open-tutorial-button");
 const startScanButton = document.getElementById("start-scan-button");
-const startScanLabel = document.getElementById("start-scan-label");
 const tutorialBackButton = document.getElementById("tutorial-back-button");
 const tutorialForwardButton = document.getElementById("tutorial-forward-button");
 const tutorialProgress = document.getElementById("tutorial-progress");
@@ -105,8 +104,6 @@ const turnStatus = document.getElementById("turn-status");
 const turnRescanButton = document.getElementById("turn-rescan-button");
 const turnReadyButton = document.getElementById("turn-ready-button");
 const nextCardButton = document.getElementById("next-card-button");
-const nextCardLabel = document.getElementById("next-card-label");
-const resolvePreviewBar = document.getElementById("resolve-preview-bar");
 const resolveStopButton = document.getElementById("resolve-stop-button");
 const resolveArtist = document.getElementById("resolve-artist");
 const resolveYear = document.getElementById("resolve-year");
@@ -115,26 +112,22 @@ const collabIndicator = document.getElementById("collab-indicator");
 const spotifyAutoplayHost = document.getElementById("spotify-autoplay-host");
 
 let scannerStream = null;
-let isScanning = false;
-let scannerStarting = false;
+let scannerState = "idle";
 let scannerSession = 0;
+let currentScreen = "home";
 let scannerRaf = 0;
 let lastScanAt = 0;
 let activeSong = null;
 let turnFallbackTimer = null;
 let spotifyStartTimer = null;
-let waitingForFlip = false;
-let orientationSignalSeen = false;
-let latestOrientationBeta = null;
-let latestOrientationGamma = null;
-let lastLoggedOrientationState = null;
+let faceDown = null;
 let spotifyIframeApi = null;
 let spotifyController = null;
+let controllerGeneration = 0;
+let playbackState = "idle";
+let spotifyProgressTimer = null;
 let pendingSpotifyUri = null;
-let spotifyLoadedUri = null;
-let spotifyPlayRequested = false;
 let spotifyPlayTimer = 0;
-let spotifyPreviewStarted = false;
 let spotifyPosition = null;
 let fitRaf = 0;
 let scannerFoundTimer = 0;
@@ -142,8 +135,8 @@ let packs = [];
 let selectedPackFiles = [];
 let songPool = new Map();
 let songQueues = new Map();
-let scanLocked = false;
 let tutorialIndex = 0;
+const tutorialResume = document.getElementById("tutorial-resume");
 
 const demoBack = '<img class="demo-card demo-back" src="tutorial/card-back.png" alt="">';
 const demoToken = '<img class="demo-token" src="tutorial/hitster-token.svg" alt="">';
@@ -207,9 +200,13 @@ saveOptionsButton.addEventListener("click", async () => {
   if (!selectedPackFiles.length && packs.length) {
     selectedPackFiles = [packs[0].file];
   }
-  localStorage.setItem(SELECTED_PACKS_KEY, JSON.stringify(selectedPackFiles));
   try {
     await prepareSelectedPacks(true);
+    try {
+      localStorage.setItem(SELECTED_PACKS_KEY, JSON.stringify(selectedPackFiles));
+    } catch {
+      // The current selection remains usable when storage is disabled.
+    }
     showScreen("home");
   } catch (error) {
     alert(error.message || "Nie udało się wczytać rozszerzeń.");
@@ -234,27 +231,61 @@ tutorialAudio.addEventListener("play", () => tutorialStage.classList.toggle("is-
 tutorialAudio.addEventListener("pause", () => tutorialStage.classList.toggle("is-speaking", false));
 tutorialAudio.addEventListener("ended", () => {
   tutorialStage.classList.toggle("is-speaking", false);
+  if (currentScreen !== "tutorial" || document.hidden) return;
   if (tutorialIndex < tutorialSteps.length - 1) playTutorialStep(tutorialIndex + 1);
 });
 tutorialAudio.addEventListener("error", () => {
-  tutorialAudio.controls = true;
+  tutorialResume.classList.toggle("hidden", false);
 });
+tutorialResume.addEventListener("click", playNarration);
+function playNarration() {
+  const index = tutorialIndex;
+  tutorialResume.classList.toggle("hidden", true);
+  tutorialAudio.play().catch(() => {
+    if (index === tutorialIndex) tutorialResume.classList.toggle("hidden", false);
+  });
+}
+
+function suspendGame() {
+  if (currentScreen === "tutorial" && !tutorialAudio.ended) {
+    tutorialAudio.pause();
+    tutorialResume.classList.toggle("hidden", false);
+  }
+  if (currentScreen === "scanner") stopScanner();
+  if (currentScreen === "turn" && !["error", "idle"].includes(playbackState)) {
+    stopSpotifyPreview();
+    endTurnTracking();
+    turnStatus.textContent = "GRA WSTRZYMANA";
+    turnReadyButton.textContent = "WZNÓW MUZYKĘ";
+    turnReadyButton.classList.remove("hidden");
+    turnRescanButton.classList.remove("hidden");
+  }
+  if (currentScreen === "resolve") stopSpotifyPreview();
+}
+
+function resumeScanner() {
+  if (!document.hidden && currentScreen === "scanner") startScanner();
+}
+
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) tutorialAudio.pause();
+  if (document.hidden) suspendGame();
+  else resumeScanner();
 });
+window.addEventListener("pagehide", suspendGame);
+window.addEventListener("pageshow", resumeScanner);
 
 startScanButton.addEventListener("click", beginScan);
 tutorialScanButton.addEventListener("click", beginScan);
 
 async function beginScan() {
+  const source = currentScreen;
   if (isMobileDevice() && !(await ensureOrientationAccess())) return;
-  await openScanner();
+  if (currentScreen === source && !document.hidden) await openScanner();
 }
 
 function playTutorialStep(index) {
   if (index >= tutorialSteps.length) return;
   tutorialAudio.pause();
-  tutorialAudio.controls = false;
   tutorialIndex = index;
   const step = tutorialSteps[index];
   tutorialProgress.textContent = `${index + 1} / ${tutorialSteps.length}`;
@@ -265,69 +296,48 @@ function playTutorialStep(index) {
   tutorialFooter.classList.toggle("hidden", index !== tutorialSteps.length - 1);
   tutorialForwardButton.disabled = index === tutorialSteps.length - 1;
   tutorialAudio.src = `tutorial/${String(index + 1).padStart(2, "0")}.mp3`;
-  tutorialAudio.play().catch(() => {
-    tutorialAudio.controls = true;
-  });
+  playNarration();
 }
 
 turnSensorRetryButton.addEventListener("click", async () => {
   if (await ensureOrientationAccess()) {
-    showTurnScreen();
+    if (currentScreen === "turn" && !document.hidden) showTurnScreen();
   } else {
     showTurnSensorError();
   }
 });
 
-scannerCloseButton.addEventListener("click", async () => {
-  await stopScanner();
+scannerCloseButton.addEventListener("click", () => {
+  stopScanner();
   showScreen("home");
 });
 
-nextCardButton.addEventListener("click", async () => {
+function scanNextCard() {
   resetResolveView();
-  await openScanner();
-});
-
-resolveStopButton.addEventListener("click", () => {
-  stopSpotifyPreview();
-});
+  openScanner();
+}
+nextCardButton.addEventListener("click", scanNextCard);
+turnRescanButton.addEventListener("click", scanNextCard);
+resolveStopButton.addEventListener("click", stopSpotifyPreview);
 
 function handleOrientation(event) {
-  if (!waitingForFlip) {
-    return;
-  }
-
-  const beta = Number(event.beta);
-  const gamma = Number(event.gamma);
-  latestOrientationBeta = beta;
-  latestOrientationGamma = gamma;
-  orientationSignalSeen = event.beta != null && event.gamma != null && Number.isFinite(beta) && Number.isFinite(gamma);
-  if (orientationSignalSeen) {
-    const state = isFaceDown(beta, gamma) ? "face-down" : "face-up-or-tilted";
-    if (state !== lastLoggedOrientationState) {
-      console.info(`[orientation] state=${state} beta=${beta.toFixed(1)} gamma=${gamma.toFixed(1)}`);
-      lastLoggedOrientationState = state;
-    }
-  }
-  finishTurnIfReady();
+  if (currentScreen !== "turn" || document.hidden) return;
+  if (!Number.isFinite(event.beta) || !Number.isFinite(event.gamma)) return;
+  faceDown = isFaceDown(event.beta, event.gamma);
+  if (faceDown) finishTurnFlow();
 }
 
 turnReadyButton.addEventListener("click", requestTurnPlayback);
-turnRescanButton.addEventListener("click", () => {
-  resetResolveView();
-  openScanner();
-});
 
 async function openScanner() {
   showScreen("scanner");
   showScannerError("");
   scannerStatus.textContent = "Nakieruj aparat na kod QR.";
-  scanLocked = false;
   await startScanner();
 }
 
 async function startScanner() {
-  if (isScanning || scannerStarting) {
+  if (scannerState !== "idle" || document.hidden) {
     return;
   }
 
@@ -342,7 +352,7 @@ async function startScanner() {
 
   // stopScanner() bumps the session, so a start that resolves after Powrót shuts itself down.
   const session = ++scannerSession;
-  scannerStarting = true;
+  scannerState = "starting";
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: { ideal: "environment" } },
@@ -358,41 +368,38 @@ async function startScanner() {
     if (session !== scannerSession) {
       return;
     }
-    isScanning = true;
+    scannerState = "scanning";
     scanCameraFrame();
   } catch (error) {
     if (session !== scannerSession) {
       return;
     }
-    scannerStream?.getTracks().forEach((track) => track.stop());
-    scannerStream = null;
-    scannerVideo.srcObject = null;
-    showScannerError(`Nie udalo sie uruchomic kamery: ${error.message || error}`);
-  } finally {
-    if (session === scannerSession) {
-      scannerStarting = false;
-    }
+    stopScanner();
+    showScannerError(`Nie udało się uruchomić kamery: ${error.message || error}`);
   }
 }
 
-async function stopScanner() {
+function stopScanner() {
   scannerSession += 1;
-  scannerStarting = false;
+  scannerState = "idle";
+  window.clearTimeout(scannerFoundTimer);
+  scannerFrame.classList.remove("scanner-frame-found");
   window.cancelAnimationFrame(scannerRaf);
   scannerRaf = 0;
   scannerStream?.getTracks().forEach((track) => track.stop());
   scannerStream = null;
   scannerVideo.srcObject = null;
-  isScanning = false;
+  scannerCanvas.width = 0;
+  scannerCanvas.height = 0;
 }
 
 function scanCameraFrame(timestamp = 0) {
-  if (!isScanning) {
+  if (scannerState === "idle") {
     return;
   }
 
   scannerRaf = window.requestAnimationFrame(scanCameraFrame);
-  if (timestamp - lastScanAt < 100 || scannerVideo.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
+  if (scannerState !== "scanning" || timestamp - lastScanAt < 100 || scannerVideo.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
     return;
   }
   lastScanAt = timestamp;
@@ -403,15 +410,14 @@ function scanCameraFrame(timestamp = 0) {
     return;
   }
 
-  scannerCanvas.width = width;
-  scannerCanvas.height = height;
+  if (scannerCanvas.width !== width) scannerCanvas.width = width;
+  if (scannerCanvas.height !== height) scannerCanvas.height = height;
   const context = scannerCanvas.getContext("2d", { willReadFrequently: true });
   context.drawImage(scannerVideo, 0, 0, width, height);
   const image = context.getImageData(0, 0, width, height);
-  invertImage(image.data);
   let code = null;
   try {
-    code = getQrDecoder()(image.data, width, height, { inversionAttempts: "dontInvert" });
+    code = getQrDecoder()(image.data, width, height, { inversionAttempts: "invertFirst" });
   } catch (error) {
     showScannerError(`Nie udalo sie odczytac obrazu z kamery: ${error.message || error}`);
     return;
@@ -421,20 +427,12 @@ function scanCameraFrame(timestamp = 0) {
   }
 }
 
-function invertImage(data) {
-  for (let i = 0; i < data.length; i += 4) {
-    data[i] = 255 - data[i];
-    data[i + 1] = 255 - data[i + 1];
-    data[i + 2] = 255 - data[i + 2];
-  }
-}
-
 function getQrDecoder() {
   return typeof window.jsQR === "function" ? window.jsQR : window.jsQR?.default;
 }
 
 async function onScanSuccess(decodedText) {
-  if (scanLocked) {
+  if (scannerState !== "scanning") {
     return;
   }
 
@@ -444,29 +442,28 @@ async function onScanSuccess(decodedText) {
     return;
   }
 
-  scanLocked = true;
+  const session = scannerSession;
+  scannerState = "reading";
   scannerStatus.textContent = `Szukam utworu ${qrCodeId}...`;
   showScannerError("");
   flashScannerFound();
 
   try {
-    const song = await fetchSong(qrCodeId);
-    activeSong = { ...song, collab: gameMode.value === "1" ? song.collab : false };
-    if (song.spotify_id) {
-      const spotifyUri = `spotify:track:${song.spotify_id}`;
-      preloadSpotifyPreview(spotifyUri);
-    }
+    await prepareSelectedPacks();
+    if (session !== scannerSession) return;
+    if (!songPool.get(qrCodeId)?.length) throw new Error("Zeskanuj inną kartę!");
     await pause(180);
-    showTurnScreen();
-    try {
-      await stopScanner();
-    } catch (_) {
-      // Firefox iOS can reject camera shutdown after the scan; the turn screen still works.
-    }
+    if (session !== scannerSession) return;
   } catch (error) {
-    scanLocked = false;
-    showScannerError(error.message || "Nie udało sie pobrać utworu.");
+    if (session !== scannerSession) return;
+    scannerState = "scanning";
+    showScannerError(error.message || "Nie udało się pobrać utworu.");
+    return;
   }
+  const song = drawSong(qrCodeId);
+  stopScanner();
+  activeSong = { ...song, collab: gameMode.value === "1" && song.collab };
+  showTurnScreen();
 }
 
 function parseQrCodeId(value) {
@@ -478,13 +475,8 @@ function parseQrCodeId(value) {
   return trimmed.slice(PREFIX.length).trim();
 }
 
-async function fetchSong(qrCodeId) {
-  await prepareSelectedPacks();
+function drawSong(qrCodeId) {
   const songs = songPool.get(qrCodeId);
-  if (!songs?.length) {
-    throw new Error("Zeskanuj Inna karte!");
-  }
-
   let queue = songQueues.get(qrCodeId);
   if (!queue?.length) {
     queue = [...songs];
@@ -503,7 +495,7 @@ async function loadPacks() {
     return;
   }
 
-  const response = await fetch(PACKS_FILE);
+  const response = await fetch(PACKS_FILE, { cache: "no-cache" });
   if (!response.ok) {
     throw new Error("Nie udało się wczytać listy rozszerzeń.");
   }
@@ -517,7 +509,7 @@ async function loadPacks() {
   try {
     saved = JSON.parse(localStorage.getItem(SELECTED_PACKS_KEY) || "null");
   } catch (_) {
-    localStorage.removeItem(SELECTED_PACKS_KEY);
+    // Use all packs when preferences are unavailable or invalid.
   }
   // Drop saved files that no longer exist in packs.json (renamed or removed packs).
   const knownFiles = packs.map((pack) => pack.file);
@@ -542,14 +534,14 @@ async function prepareSelectedPacks(force = false) {
   const pool = new Map();
   packCards.flat().forEach((card) => {
     const existing = pool.get(card.qr_code_id) || [];
-    pool.set(card.qr_code_id, existing.concat(card.songs || []));
+    pool.set(card.qr_code_id, existing.concat(card.songs));
   });
   songPool = pool;
   songQueues = new Map();
 }
 
 async function loadPackSongs(pack) {
-  const response = await fetch(`songs/${pack.file}`);
+  const response = await fetch(`songs/${pack.file}`, { cache: "no-cache" });
   if (!response.ok) {
     throw new Error(`Nie udało się wczytać ${pack.file}.`);
   }
@@ -557,6 +549,10 @@ async function loadPackSongs(pack) {
   const cards = await response.json();
   if (!Array.isArray(cards)) {
     throw new Error(`Nieprawidłowy plik ${pack.file}.`);
+  }
+  for (const card of cards) {
+    if (!Array.isArray(card.songs)) throw new Error(`Nieprawidłowa karta w ${pack.file}.`);
+    for (const song of card.songs) song.collab = String(song.collab).trim().toLowerCase() === "true";
   }
   return cards;
 }
@@ -573,7 +569,11 @@ function renderOptions() {
     input.checked = selectedPackFiles.includes(pack.file);
 
     const copy = document.createElement("span");
-    copy.innerHTML = `<strong>${pack.name}</strong><small>${pack.description || ""}</small>`;
+    const name = document.createElement("strong");
+    name.textContent = `${pack.name} [${pack.songs} piosenek]`;
+    const description = document.createElement("small");
+    description.textContent = pack.description || "";
+    copy.append(name, description);
 
     label.append(input, copy);
     packsList.append(label);
@@ -598,95 +598,84 @@ function renderPackInfo() {
     swatch.textContent = set;
     selectedSets.append(swatch);
   });
-
-  updateStartScanButton();
-}
-
-function updateStartScanButton() {
-  startScanButton.disabled = false;
-  startScanLabel.textContent = "SKANUJ KARTĘ";
 }
 
 function showTurnScreen() {
-  if (!activeSong) {
-    return;
-  }
-
+  if (!activeSong || document.hidden) return;
   showScreen("turn");
-  waitingForFlip = true;
-  orientationSignalSeen = false;
-  latestOrientationBeta = null;
-  latestOrientationGamma = null;
-  clearTurnFallback();
+  endTurnTracking();
   clearTurnSensorError();
-  clearTurnAnimation();
   turnRescanButton.classList.add("hidden");
   turnReadyButton.classList.add("hidden");
   if (!activeSong.spotify_id) {
-    turnStatus.textContent = "BRAK NAGRANIA W SPOTIFY";
-    turnRescanButton.classList.remove("hidden");
+    showPlaybackError("BRAK NAGRANIA W SPOTIFY");
     return;
   }
+
+  preloadSpotifyPreview(`spotify:track:${activeSong.spotify_id}`);
   if (isFirefoxBrowser()) {
     requestTurnPlayback();
   } else {
-    turnStatus.textContent = spotifyLoadedUri ? "SPOTIFY POŁĄCZONE" : "ŁĄCZENIE ZE SPOTIFY…";
     turnReadyButton.textContent = "ROZPOCZNIJ MUZYKĘ";
     turnReadyButton.classList.remove("hidden");
   }
 }
 
 function requestTurnPlayback() {
-  if (!waitingForFlip || !activeSong?.spotify_id) return;
+  if (currentScreen !== "turn" || document.hidden || !activeSong?.spotify_id) return;
+  if (!pendingSpotifyUri) preloadSpotifyPreview(`spotify:track:${activeSong.spotify_id}`);
+  if (isMobileDevice()) window.addEventListener("deviceorientation", handleOrientation);
   turnReadyButton.classList.add("hidden");
   turnRescanButton.classList.add("hidden");
-  waitForPlayback();
-  startSpotifyPreview(`spotify:track:${activeSong.spotify_id}`);
+  const ready = playbackState === "ready";
+  waitForPlayback(ready);
+  if (ready) playSpotifyPreview();
+  else scheduleSpotifyPlay();
 }
 
-function waitForPlayback(attempt = 1) {
+function waitForPlayback(loaded, attempt = 1) {
   clearTurnFallback();
   clearTurnAnimation();
-  spotifyPreviewStarted = false;
   spotifyPosition = null;
-  turnStatus.textContent = spotifyLoadedUri ? "BUFOROWANIE MUZYKI…" : "ŁĄCZENIE ZE SPOTIFY…";
+  playbackState = loaded ? "buffering" : "connecting";
+  turnStatus.textContent = loaded ? "BUFOROWANIE MUZYKI…" : "ŁĄCZENIE ZE SPOTIFY…";
   spotifyStartTimer = window.setTimeout(() => {
-    spotifyStartTimer = null;
     stopSpotifyPreview();
-    if (attempt < SPOTIFY_MAX_ATTEMPTS) {
-      if (!spotifyIframeApi) {
-        const script = document.getElementById("spotify-api");
-        const retry = document.createElement("script");
-        retry.id = script.id;
-        retry.src = script.src;
-        script.replaceWith(retry);
-      }
-      waitForPlayback(attempt + 1);
-      startSpotifyPreview(`spotify:track:${activeSong.spotify_id}`);
+    if (attempt >= SPOTIFY_MAX_ATTEMPTS) {
+      showPlaybackError("Problemy z Spotify...");
       return;
     }
-    waitingForFlip = false;
-    turnStatus.textContent = "Problemy z Spotify...";
-    turnRescanButton.classList.remove("hidden");
+    if (!spotifyIframeApi) {
+      const script = document.getElementById("spotify-api");
+      const retry = document.createElement("script");
+      retry.id = script.id;
+      retry.src = script.src;
+      script.replaceWith(retry);
+    } else if (attempt >= 2) {
+      destroySpotifyController();
+    }
+    preloadSpotifyPreview(`spotify:track:${activeSong.spotify_id}`);
+    waitForPlayback(false, attempt + 1);
+    scheduleSpotifyPlay();
   }, SPOTIFY_START_TIMEOUT_MS);
+}
+
+function showPlaybackError(message) {
+  endTurnTracking();
+  playbackState = "error";
+  turnStatus.textContent = message;
+  turnRescanButton.classList.remove("hidden");
 }
 
 function promptForFlip() {
   clearTurnFallback();
+  playbackState = "playing";
   turnStatus.textContent = "ODWRÓĆ TELEFON";
   turnPhone.classList.add("turn-phone-active");
-  finishTurnIfReady();
-  if (!waitingForFlip) return;
+  if (faceDown) return finishTurnFlow();
   turnFallbackTimer = window.setTimeout(() => {
-    if (!waitingForFlip) {
-      return;
-    }
-
-    if (!isMobileDevice()) {
-      finishTurnFlow();
-    } else if (!orientationSignalSeen) {
-      showTurnSensorError();
-    }
+    if (!isMobileDevice()) finishTurnFlow();
+    else if (faceDown === null) showTurnSensorError();
   }, TURN_FALLBACK_MS);
 }
 
@@ -700,31 +689,22 @@ function renderResolve() {
   resolveArtist.textContent = activeSong.artist || "";
   resolveYear.textContent = activeSong.year || "";
   resolveTitle.textContent = activeSong.title || "";
-  scheduleTextFit();
-  resolvePreviewBar.classList.add("hidden");
+  collabIndicator.classList.toggle("hidden", !activeSong.collab);
+  resolveStopButton.disabled = false;
+}
 
-  if (isCollaboration(activeSong.collab)) {
-    collabIndicator.classList.remove("hidden");
-  } else {
-    collabIndicator.classList.add("hidden");
-  }
-
-  if (activeSong.spotify_id) {
-    resolvePreviewBar.classList.remove("hidden");
-  } else {
-    stopSpotifyPreview();
-  }
+function endTurnTracking() {
+  window.removeEventListener("deviceorientation", handleOrientation);
+  faceDown = null;
+  clearTurnAnimation();
+  clearTurnFallback();
 }
 
 function resetResolveView() {
   activeSong = null;
-  waitingForFlip = false;
-  clearTurnAnimation();
-  clearTurnFallback();
+  endTurnTracking();
   stopSpotifyPreview();
   clearTurnSensorError();
-  resolvePreviewBar.classList.add("hidden");
-  collabIndicator.classList.add("hidden");
 }
 
 function clearTurnAnimation() {
@@ -732,6 +712,8 @@ function clearTurnAnimation() {
 }
 
 function clearTurnFallback() {
+  window.clearTimeout(spotifyProgressTimer);
+  spotifyProgressTimer = null;
   if (turnFallbackTimer) {
     window.clearTimeout(turnFallbackTimer);
     turnFallbackTimer = null;
@@ -754,6 +736,7 @@ function showScannerError(message) {
 }
 
 function showScreen(name) {
+  currentScreen = name;
   if (name !== "tutorial" && !screens.tutorial.classList.contains("hidden")) {
     tutorialAudio.pause();
   }
@@ -761,15 +744,6 @@ function showScreen(name) {
     element.classList.toggle("hidden", key !== name);
   });
   scheduleTextFit();
-}
-
-function isCollaboration(value) {
-  if (typeof value === "boolean") {
-    return value;
-  }
-
-  const normalized = String(value || "").trim().toLowerCase();
-  return normalized === "true";
 }
 
 function isFirefoxBrowser() {
@@ -810,7 +784,6 @@ async function ensureOrientationAccess() {
       return false;
     }
   }
-  window.addEventListener("deviceorientation", handleOrientation);
   return true;
 }
 
@@ -830,11 +803,8 @@ function isFaceDown(beta, gamma) {
 }
 
 function showTurnSensorError() {
-  waitingForFlip = false;
-  turnStatus.textContent = "BRAK SYGNAŁU";
   stopSpotifyPreview();
-  clearTurnAnimation();
-  clearTurnFallback();
+  showPlaybackError("BRAK SYGNAŁU");
   turnSensorError.classList.remove("hidden");
   turnSensorRetryButton.classList.remove("hidden");
 }
@@ -845,93 +815,57 @@ function clearTurnSensorError() {
 }
 
 function finishTurnFlow() {
-  waitingForFlip = false;
-  clearTurnAnimation();
-  clearTurnFallback();
-  clearTurnSensorError();
+  if (playbackState !== "playing" || document.hidden) return;
+  playbackState = "revealed";
+  endTurnTracking();
   renderResolve();
 }
 
-function finishTurnIfReady() {
-  if (!orientationSignalSeen || !isFaceDown(latestOrientationBeta, latestOrientationGamma)) {
-    return;
-  }
-
-  if (!waitingForFlip || !spotifyPreviewStarted) return;
-  finishTurnFlow();
-}
-
-function startSpotifyPreview(uri) {
-  if (pendingSpotifyUri !== uri) {
-    preloadSpotifyPreview(uri);
-  }
-  spotifyPlayRequested = true;
-  if (spotifyLoadedUri === uri) {
-    playSpotifyPreview(uri);
-    return;
-  }
-
-  if (spotifyPlayTimer) {
-    window.clearTimeout(spotifyPlayTimer);
-  }
-  spotifyPlayTimer = window.setTimeout(() => {
-    spotifyPlayTimer = 0;
-    playSpotifyPreview(uri);
-  }, 800);
-}
-
 function preloadSpotifyPreview(uri) {
-  spotifyPosition = null;
   pendingSpotifyUri = uri;
-  spotifyLoadedUri = null;
-  spotifyPlayRequested = false;
-  spotifyPreviewStarted = false;
+  playbackState = "preloading";
+  turnStatus.textContent = "ŁĄCZENIE ZE SPOTIFY…";
   if (!spotifyController) {
     createSpotifyController(uri);
     return;
   }
-
   const load = spotifyController.loadEntity || spotifyController.loadUri;
   load?.call(spotifyController, uri);
 }
 
-function playSpotifyPreview(uri) {
-  if (!spotifyPlayRequested || pendingSpotifyUri !== uri || !spotifyController) {
-    return;
-  }
+function scheduleSpotifyPlay() {
+  window.clearTimeout(spotifyPlayTimer);
+  spotifyPlayTimer = window.setTimeout(playSpotifyPreview, 800);
+}
 
-  spotifyPlayRequested = false;
-  if (spotifyPlayTimer) {
-    window.clearTimeout(spotifyPlayTimer);
-    spotifyPlayTimer = 0;
-  }
+function playSpotifyPreview() {
+  if (!spotifyController || !pendingSpotifyUri || document.hidden) return;
+  window.clearTimeout(spotifyPlayTimer);
+  spotifyPlayTimer = 0;
   activateSpotifyElement();
-  const playbackResult = typeof spotifyController.resume === "function"
+  const result = typeof spotifyController.resume === "function"
     ? spotifyController.resume()
     : spotifyController.play?.();
-  if (playbackResult && typeof playbackResult.catch === "function") {
-    playbackResult.catch(() => {});
-  }
+  result?.catch?.(error => console.warn("Spotify playback failed", error));
 }
 
 function stopSpotifyPreview() {
+  clearTurnFallback();
+  window.clearTimeout(spotifyPlayTimer);
+  spotifyPlayTimer = 0;
   spotifyPosition = null;
   pendingSpotifyUri = null;
-  spotifyLoadedUri = null;
-  spotifyPlayRequested = false;
-  spotifyPreviewStarted = false;
-  if (spotifyPlayTimer) {
-    window.clearTimeout(spotifyPlayTimer);
-    spotifyPlayTimer = 0;
-  }
-  if (!spotifyController) {
-    return;
-  }
+  playbackState = "idle";
+  resolveStopButton.disabled = true;
+  spotifyController?.pause?.()?.catch?.(error => console.warn("Spotify pause failed", error));
+}
 
-  const pauseResult = spotifyController.pause?.();
-  if (pauseResult && typeof pauseResult.catch === "function") {
-    pauseResult.catch(() => {});
-  }
+function destroySpotifyController() {
+  controllerGeneration++;
+  const previous = spotifyController;
+  spotifyController = null;
+  previous?.destroy?.();
+  spotifyAutoplayHost.replaceChildren();
 }
 
 function activateSpotifyElement() {
@@ -1000,9 +934,8 @@ function fitText(element, width, maxLines = 1, height = Infinity, grow = false) 
 function scheduleTextFit() {
   window.cancelAnimationFrame(fitRaf);
   fitRaf = window.requestAnimationFrame(() => {
-    const brand = document.querySelector(".brand-hitster");
     const subtitle = document.querySelector(".brand-subtitle");
-    for (const element of [brand, resolveYear]) {
+    for (const element of [brandHitster, resolveYear]) {
       if (!element?.clientWidth) continue;
       const height = element === resolveYear ? element.clientHeight / 1.06 : Infinity;
       let size = fitText(element, element.clientWidth - 1, 1, height, true);
@@ -1015,7 +948,7 @@ function scheduleTextFit() {
           element.style.fontSize = `${size}px`;
         }
       }
-      if (element === brand && subtitle && size) subtitle.style.fontSize = `${size / 3}px`;
+      if (element === brandHitster && subtitle && size) subtitle.style.fontSize = `${size / 3}px`;
     }
     document.querySelectorAll(".cta-button").forEach(button => {
       const label = button.querySelector(".cta-label");
@@ -1040,53 +973,49 @@ document.fonts?.ready.then(scheduleTextFit);
 document.fonts?.addEventListener("loadingdone", scheduleTextFit);
 
 function createSpotifyController(uri) {
-  if (!spotifyIframeApi || spotifyController) {
-    return;
-  }
-
-  spotifyIframeApi.createController(
-    spotifyAutoplayHost,
-    {
-      uri,
-      width: "1",
-      height: "1"
-    },
-    (controller) => {
-      spotifyController = controller;
-      controller.addListener?.("playback_update", handleSpotifyUpdate);
-      if (pendingSpotifyUri) {
-        const shouldPlay = spotifyPlayRequested;
-        preloadSpotifyPreview(pendingSpotifyUri);
-        if (shouldPlay) {
-          startSpotifyPreview(pendingSpotifyUri);
-        }
-      }
+  if (!spotifyIframeApi || spotifyController) return;
+  const generation = ++controllerGeneration;
+  // Spotify replaces its mount node with an iframe. Keep the parent for retries.
+  const mount = document.createElement("div");
+  spotifyAutoplayHost.replaceChildren(mount);
+  spotifyIframeApi.createController(mount, { uri, width: "1", height: "1" }, controller => {
+    if (generation !== controllerGeneration || !pendingSpotifyUri) {
+      controller.destroy?.();
+      return;
     }
-  );
+    spotifyController = controller;
+    controller.addListener("playback_update", event => {
+      if (generation === controllerGeneration) handleSpotifyUpdate(event);
+    });
+    if (playbackState === "connecting") scheduleSpotifyPlay();
+  });
 }
 
 function handleSpotifyUpdate({ data }) {
-  if (!pendingSpotifyUri || data?.playingURI !== pendingSpotifyUri) return;
-  spotifyLoadedUri = pendingSpotifyUri;
-  if (spotifyPlayRequested) playSpotifyPreview(pendingSpotifyUri);
-  if (!waitingForFlip) return;
-  if (!spotifyStartTimer && !spotifyPreviewStarted) {
-    if (turnRescanButton.classList.contains("hidden")) turnStatus.textContent = "SPOTIFY POŁĄCZONE";
+  if (!pendingSpotifyUri || data?.playingURI !== pendingSpotifyUri || document.hidden) return;
+  if (playbackState === "preloading") {
+    playbackState = "ready";
+    turnStatus.textContent = "SPOTIFY POŁĄCZONE";
+    return;
+  }
+  if (playbackState === "connecting") {
+    playbackState = "buffering";
+    turnStatus.textContent = "BUFOROWANIE MUZYKI…";
+    if (spotifyPlayTimer) playSpotifyPreview();
+  }
+  if (playbackState !== "buffering" && playbackState !== "playing") return;
+  if (data.isPaused !== false || data.isBuffering !== false || !Number.isFinite(data.position)) {
+    if (playbackState === "playing") waitForPlayback(true);
+    spotifyPosition = null;
     return;
   }
 
-  if (data.isPaused !== false || data.isBuffering !== false || !Number.isFinite(data.position)) {
-    if (spotifyPreviewStarted) waitForPlayback();
-    spotifyPosition = null;
-    turnStatus.textContent = "BUFOROWANIE MUZYKI…";
-    return;
-  }
-  if (spotifyPreviewStarted) return;
-  turnStatus.textContent = "BUFOROWANIE MUZYKI…";
   const advanced = spotifyPosition !== null && data.position > spotifyPosition;
   spotifyPosition = data.position;
-  if (advanced) {
-    spotifyPreviewStarted = true;
-    promptForFlip();
+  if (!advanced) return;
+  if (playbackState === "buffering") promptForFlip();
+  if (playbackState === "playing") {
+    window.clearTimeout(spotifyProgressTimer);
+    spotifyProgressTimer = window.setTimeout(() => waitForPlayback(true), SPOTIFY_STALL_MS);
   }
 }

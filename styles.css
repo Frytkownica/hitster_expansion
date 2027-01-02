@@ -791,7 +791,8 @@ input {
 .tutorial-bubble strong { color: var(--speech-name); }
 .tutorial-bubble p { margin: 0.2rem 0 0; }
 .tutorial-footer { display: flex; justify-content: center; align-items: center; min-height: 4rem; }
-.tutorial-layout audio[controls] { width: 100%; }
+#tutorial-audio { display: none; }
+#tutorial-resume { align-self: center; }
 
 @keyframes tutorial-appear {
   from { opacity: 0; transform: translateY(18px) scale(0.85); }
@@ -1238,17 +1239,7 @@ input {
   animation: note-float-tiny 4s ease-in-out infinite var(--phone-duration-effect);
 }
 
-.resolve-preview-bar {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  width: 100%;
-  margin-top: 0;
-}
-
-.resolve-preview-pill, .resolve-stop-button {
+.resolve-stop-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1325,10 +1316,6 @@ input {
   display: grid;
   justify-items: center;
   gap: clamp(1rem, 3vh, 1.75rem);
-}
-
-.resolve-preview-bar.hidden {
-  display: none !important;
 }
 
 .turn-ready-button {

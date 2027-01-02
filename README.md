@@ -32,8 +32,10 @@ styles.css              # wyglad i animacje
 app.js                  # logika gry, skaner, paczki, Spotify Embed
 songs/packs.json        # lista dostepnych paczek
 songs/standard.json     # glowna baza kart i utworow
-vendor/textFit.min.js   # lokalna kopia textFit
-test_orientation.js     # prosty test logiki odwrocenia telefonu
+vendor/pretext/         # dopasowanie tekstu
+vendor/jsqr/            # lokalny dekoder QR, również dla odwróconych kolorów
+pack-metadata.cjs       # walidacja paczek i aktualizacja liczby utworów oraz lat
+test_orientation.js     # testy skanera, odtwarzania i czujnika
 ```
 
 ## Format paczki
@@ -44,10 +46,10 @@ test_orientation.js     # prosty test logiki odwrocenia telefonu
 {
   "name": "Standard Expansion",
   "file": "standard.json",
-  "songs": 488,
+  "songs": 321,
   "description": "Standardowe rozszerzenie z bazowymi piosenkami",
   "years_min": 1965,
-  "years_max": 2025,
+  "years_max": 2026,
   "set": [1, 2, 3]
 }
 ```
@@ -97,8 +99,10 @@ Spotify IFrame API, zgodnie ze strona aplikacji.
 npm test
 ```
 
-Test sprawdza minimalnie, czy ekran odpowiedzi nie odblokuje sie bez odczytu
-pozycji telefonu ekranem w dol.
+Testy sprawdzają skaner, symulowane odtwarzanie Spotify, obrót telefonu,
+samouczek i zgodność danych paczek. Po edycji utworów uruchom `npm run packs`,
+aby przeliczyć liczbę piosenek oraz zakres lat w `songs/packs.json`.
+Przygotowanie wersji dla GitHub Pages wykonuje ten krok automatycznie.
 
 ## Wdrozenie
 
